@@ -15,6 +15,7 @@ from .auth import seed_users
 from .config import settings
 from .hub import hub
 from .matches import router as matches_router
+from .predictions import router as predictions_router
 
 log = logging.getLogger("krikbuzz")
 
@@ -50,6 +51,7 @@ async def health():
 
 app.include_router(auth_router)
 app.include_router(matches_router)
+app.include_router(predictions_router)
 
 
 @app.websocket("/ws")

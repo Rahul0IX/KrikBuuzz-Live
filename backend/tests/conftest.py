@@ -88,3 +88,48 @@ def fan_token(login):
 
 def bearer(token: str) -> dict:
     return {"authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(scope="session")
+def sql(base_url):
+    """Run a query against the test database directly: returns rows as dicts."""
+    from psycopg.rows import dict_row
+
+    def run(query: str, params=None):
+        with psycopg.connect(_TEST_DB, autocommit=True, row_factory=dict_row) as conn:
+            cur = conn.execute(query, params)
+            return cur.fetchall() if cur.description else []
+    return run
+
+
+@pytest.fixture(scope="session")
+def new_match(sql):
+    """Create a fresh, admin-driven match at ball zero, so a test is not affected by others."""
+    from psycopg.types.json import Json
+    from app.engine import new_game_state
+
+    counter = iter(range(1, 10_000))
+
+    def make(overs: int = 5) -> str:
+        match_id = f"t{next(counter)}-{os.getpid()}"
+        sql(
+            """INSERT INTO matches (id, title, team_a, team_b, overs, auto_sim, sim_state)
+               VALUES (%s, 'Test match', 'Jaipur Jaguars', 'Pune Panthers', %s, FALSE, %s)""",
+            (match_id, overs, Json(new_game_state(1))),
+        )
+        return match_id
+    return make
+
+
+@pytest.fixture(scope="session")
+def make_fan(client):
+    """Sign up a throwaway fan and return their token."""
+    counter = iter(range(1, 10_000))
+
+    def make() -> str:
+        n = next(counter)
+        r = client.post("/api/auth/signup", json={
+            "email": f"fan{n}-{os.getpid()}@example.com", "password": "longenough1", "name": f"Fan {n}"})
+        assert r.status_code == 201, r.text
+        return r.json()["token"]
+    return make

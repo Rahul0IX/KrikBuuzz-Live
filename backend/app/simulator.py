@@ -8,6 +8,7 @@ from psycopg.types.json import Json
 from .config import settings
 from .db import execute, fetch_all, transaction
 from .engine import TEAMS, ball_label, new_game_state, next_delivery
+from .predictions import over_just_ended, score_over
 
 log = logging.getLogger("krikbuzz.simulator")
 
@@ -124,7 +125,11 @@ async def append_balls(match_id: str, count: int = 1, rng=random.random, due_eve
                  ball["extra_type"], ball["runs"], ball["wicket"], ball["wicket_kind"],
                  ball["dismissed"], ball["innings_end"], ball["game_end"]),
             )
-            rows.append(await cur.fetchone())
+            row = await cur.fetchone()
+            rows.append(row)
+            if over_just_ended(row):
+                # Settle the over's predictions in the same transaction as the ball that ended it.
+                await score_over(conn, match_id, row["game"], row["innings"], row["over"])
 
         await conn.execute(
             """UPDATE matches SET last_seq = %s, sim_state = %s, current_game = %s,
