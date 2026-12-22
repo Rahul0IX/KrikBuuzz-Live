@@ -14,6 +14,20 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
+# The test environment must be in place before any test module imports `app`, because
+# app.config reads its settings once at import time. Without a TEST_DATABASE_URL the app is
+# pointed at an unreachable address, so a unit test can never touch a real database.
+_TEST_DB = os.environ.get("TEST_DATABASE_URL")
+os.environ.update({
+    "DATABASE_URL": _TEST_DB or "postgresql://unused:unused@127.0.0.1:1/unused",
+    "JWT_SECRET": "test-secret-test-secret-test-secret-123456",
+    "AUTO_SIM": "false",
+    "ADMIN_EMAIL": "admin@krikbuzz.test",
+    "ADMIN_PASSWORD": "Admin#12345",
+    "FAN_EMAIL": "fan@krikbuzz.test",
+    "FAN_PASSWORD": "Fan#12345",
+})
+
 
 def _free_port() -> int:
     with socket.socket() as s:
@@ -23,20 +37,10 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="session")
 def base_url():
-    test_db = os.environ.get("TEST_DATABASE_URL")
-    if not test_db:
+    if not _TEST_DB:
         pytest.skip("TEST_DATABASE_URL is not set")
 
-    os.environ.update({
-        "DATABASE_URL": test_db,
-        "JWT_SECRET": "test-secret-test-secret-test-secret-123456",
-        "AUTO_SIM": "false",
-        "ADMIN_EMAIL": "admin@krikbuzz.test",
-        "ADMIN_PASSWORD": "Admin#12345",
-        "FAN_EMAIL": "fan@krikbuzz.test",
-        "FAN_PASSWORD": "Fan#12345",
-    })
-    with psycopg.connect(test_db, autocommit=True) as conn:
+    with psycopg.connect(_TEST_DB, autocommit=True) as conn:
         conn.execute("DROP SCHEMA public CASCADE")
         conn.execute("CREATE SCHEMA public")
 
