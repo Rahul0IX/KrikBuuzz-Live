@@ -1,0 +1,73 @@
+"""Settings, read once from the environment (and a repo-root .env file if present)."""
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+
+
+def _required(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing environment variable {name}. See .env.example.")
+    return value
+
+
+def _int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+
+
+@dataclass(frozen=True)
+class Account:
+    email: str
+    password: str
+    name: str
+
+
+def _account(prefix: str, default_name: str) -> Account | None:
+    email = os.environ.get(f"{prefix}_EMAIL")
+    password = os.environ.get(f"{prefix}_PASSWORD")
+    if not email or not password:
+        return None
+    return Account(email.strip().lower(), password, os.environ.get(f"{prefix}_NAME") or default_name)
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    jwt_secret: str
+    jwt_ttl_hours: int
+    admin: Account | None
+    fan: Account | None
+    auto_sim: bool
+    tick_ms: int
+    demo_overs: int
+    keep_games: int
+
+
+def load_settings() -> Settings:
+    secret = _required("JWT_SECRET")
+    if len(secret) < 32:
+        raise RuntimeError("JWT_SECRET must be at least 32 characters")
+    return Settings(
+        database_url=_required("DATABASE_URL"),
+        jwt_secret=secret,
+        jwt_ttl_hours=_int("JWT_TTL_HOURS", 12),
+        admin=_account("ADMIN", "Match Admin"),
+        fan=_account("FAN", "Demo Fan"),
+        auto_sim=os.environ.get("AUTO_SIM", "true").lower() != "false",
+        tick_ms=_int("SIM_TICK_MS", 2500),
+        demo_overs=_int("DEMO_OVERS", 10),
+        keep_games=_int("KEEP_GAMES", 5),
+    )
+
+
+settings = load_settings()
