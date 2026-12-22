@@ -1,0 +1,68 @@
+"""FastAPI application: wiring, startup tasks and JSON error handling."""
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import db, simulator
+from .auth import router as auth_router
+from .auth import seed_users
+from .config import settings
+from .matches import router as matches_router
+
+log = logging.getLogger("krikbuzz")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await db.open_pool()
+    await db.migrate()
+    await seed_users()
+    await simulator.seed_matches()
+
+    stop = asyncio.Event()
+    sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
+    try:
+        yield
+    finally:
+        stop.set()
+        if sim_task:
+            await sim_task
+        await db.close_pool()
+
+
+app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
+app.include_router(auth_router)
+app.include_router(matches_router)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(_request: Request, exc: StarletteHTTPException):
+    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError):
+    first = exc.errors()[0] if exc.errors() else {}
+    where = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
+    message = f"Invalid request: {where} {first.get('msg', '')}".strip()
+    return JSONResponse({"error": message}, status_code=400)
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(_request: Request, exc: Exception):
+    log.exception("unhandled error", exc_info=exc)
+    return JSONResponse({"error": "Internal server error"}, status_code=500)
