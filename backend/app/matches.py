@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from .auth import require_role
 from .db import fetch_all, fetch_one
+from .scoreboard import get_scoreboard
 from .simulator import BALL_COLUMNS, append_balls, to_ball_json
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
@@ -44,6 +45,14 @@ async def list_matches():
 @router.get("/{match_id}")
 async def get_one(match_id: str):
     return {"match": match_json(await get_match(match_id))}
+
+
+@router.get("/{match_id}/scoreboard")
+async def scoreboard(match_id: str):
+    board = await get_scoreboard(match_id)
+    if board is None:
+        raise HTTPException(404, "Match not found")
+    return board
 
 
 @router.get("/{match_id}/balls")
