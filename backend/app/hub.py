@@ -24,6 +24,7 @@ import time
 
 from fastapi import WebSocket
 
+from . import leaderboard
 from .db import fetch_all, fetch_one
 from .scoreboard import get_scoreboard
 from .simulator import BALL_COLUMNS, to_ball_json
@@ -111,6 +112,19 @@ class Hub:
                     await self._publish(room, to_ball_json(ball["matchId"], row))
             await self._publish(room, ball)
 
+    async def on_settled(self, event: dict) -> None:
+        """Bus subscriber: an over's predictions were just scored, so the leaderboard moved."""
+        match_id = event["matchId"]
+        leaderboard.invalidate(match_id)  # even with nobody connected here, the next read must be fresh
+        room = self.rooms.get(match_id)
+        if not room:
+            return
+        rows = await leaderboard.top(match_id)
+        text = dumps(leaderboard.message(match_id, rows, event["settled"]))
+        async with room.lock:  # not in the middle of a ball's publish
+            for client in list(room.clients):
+                client.offer((None, text, None))
+
     async def _publish(self, room: Room, ball: dict) -> None:
         """Serialise once, then offer to every client in the room."""
         score = await get_scoreboard(ball["matchId"], upto_seq=ball["seq"])
@@ -139,6 +153,7 @@ class Hub:
         try:
             last_sent = await self._replay(ws, match_id, since)  # 2. then replay from the database
             await ws.send_text(dumps(await get_scoreboard(match_id, upto_seq=last_sent)))
+            await ws.send_text(dumps(leaderboard.message(match_id, await leaderboard.top(match_id))))
 
             writer = asyncio.create_task(self._writer(client, last_sent))  # 3. then go live
             reader = asyncio.create_task(self._reader(client))
@@ -179,7 +194,7 @@ class Hub:
             if client.overflowed:
                 await ws.close(code=CLOSE_TOO_SLOW, reason="Too slow; reconnect with your last seq")
                 return
-            if seq is None:              # control message (pong)
+            if seq is None:              # control message (pong, leaderboard)
                 await ws.send_text(text)
                 continue
             if seq <= last_sent:         # already delivered by the replay

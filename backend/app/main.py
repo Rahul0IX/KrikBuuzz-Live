@@ -14,6 +14,7 @@ from .auth import router as auth_router
 from .auth import seed_users
 from .config import settings
 from .hub import hub
+from .leaderboard import router as leaderboard_router
 from .matches import router as matches_router
 from .predictions import router as predictions_router
 
@@ -26,14 +27,16 @@ async def lifespan(_app: FastAPI):
     await db.migrate()
     await seed_users()
     await simulator.seed_matches()
-    unsubscribe = simulator.bus.subscribe(hub.on_ball)
+    unsubscribe_ball = simulator.bus.subscribe(hub.on_ball)
+    unsubscribe_settled = simulator.bus.subscribe(hub.on_settled, topic="leaderboard")
 
     stop = asyncio.Event()
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
     try:
         yield
     finally:
-        unsubscribe()
+        unsubscribe_ball()
+        unsubscribe_settled()
         stop.set()
         if sim_task:
             await sim_task
@@ -52,6 +55,7 @@ async def health():
 app.include_router(auth_router)
 app.include_router(matches_router)
 app.include_router(predictions_router)
+app.include_router(leaderboard_router)
 
 
 @app.websocket("/ws")

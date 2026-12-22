@@ -20,6 +20,15 @@ async def recv_json(ws, timeout=10):
     return json.loads(await asyncio.wait_for(ws.recv(), timeout))
 
 
+async def snapshot(ws):
+    """The two messages every connection gets after its replay: the scoreboard, then the leaderboard."""
+    board = await recv_json(ws)
+    assert board["type"] == "scoreboard"
+    top = await recv_json(ws)
+    assert top["type"] == "leaderboard"
+    return board, top
+
+
 async def read_balls(ws, n, timeout=15):
     """Read until n ball messages arrived; return them and every other message seen on the way."""
     balls, others = [], []
@@ -62,8 +71,9 @@ def test_replay_sends_missed_balls_in_order_then_a_scoreboard(base_url, admin_to
             balls, others = await read_balls(ws, 10)
             assert [b["seq"] for b in balls] == list(range(last - 9, last + 1))
             assert others == []
-            board = await recv_json(ws)
-            assert board["type"] == "scoreboard" and board["seq"] == last
+            board, top = await snapshot(ws)
+            assert board["seq"] == last
+            assert top["settled"] is None and isinstance(top["top"], list)
     asyncio.run(run())
 
 
@@ -73,7 +83,7 @@ def test_a_live_ball_reaches_every_connected_client(base_url, admin_token):
         url = ws_url(base_url, matchId="practice", since=last)
         async with connect(url) as a, connect(url) as b, connect(url) as c:
             for ws in (a, b, c):
-                assert (await recv_json(ws))["type"] == "scoreboard"  # joined and replayed
+                await snapshot(ws)  # joined and replayed
             await bowl(base_url, admin_token, 3)
             for ws in (a, b, c):
                 balls, others = await read_balls(ws, 3)
@@ -87,7 +97,7 @@ def test_a_reconnecting_client_gets_every_missed_ball_in_order_before_live_ones(
     async def run():
         last = await last_seq(base_url)
         async with connect(ws_url(base_url, matchId="practice", since=last)) as ws:
-            await recv_json(ws)
+            await snapshot(ws)
             await bowl(base_url, admin_token, 4)
             balls, _ = await read_balls(ws, 4)
             seen = balls[-1]["seq"]
@@ -110,7 +120,7 @@ def test_concurrent_writers_never_reorder_or_drop_a_live_ball(base_url, admin_to
     async def run():
         last = await last_seq(base_url)
         async with connect(ws_url(base_url, matchId="practice", since=last)) as ws:
-            await recv_json(ws)
+            await snapshot(ws)
             await asyncio.gather(*(bowl(base_url, admin_token, 5) for _ in range(6)))
             balls, _ = await read_balls(ws, 30)
             assert [b["seq"] for b in balls] == list(range(last + 1, last + 31))
@@ -121,7 +131,7 @@ def test_scoreboard_snapshot_after_each_ball_matches_the_rest_api(base_url, admi
     async def run():
         last = await last_seq(base_url)
         async with connect(ws_url(base_url, matchId="practice", since=last)) as ws:
-            await recv_json(ws)
+            await snapshot(ws)
             await bowl(base_url, admin_token, 6)
             _, boards = await read_balls(ws, 6)
             final = await recv_json(ws) if len(boards) < 6 else boards[-1]
@@ -145,7 +155,7 @@ def test_ping_gets_a_pong(base_url):
     async def run():
         last = await last_seq(base_url)
         async with connect(ws_url(base_url, matchId="practice", since=last)) as ws:
-            await recv_json(ws)
+            await snapshot(ws)
             await ws.send(json.dumps({"type": "ping"}))
             assert (await recv_json(ws))["type"] == "pong"
     asyncio.run(run())

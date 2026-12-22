@@ -73,3 +73,15 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS chat_match_idx ON chat_messages (match_id, id);
+
+-- Running totals per fan, maintained in the same transaction that scores an over, so reading the
+-- leaderboard is an index scan of the top N instead of an aggregate over every prediction.
+CREATE TABLE IF NOT EXISTS scores (
+  match_id TEXT    NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  points   INTEGER NOT NULL DEFAULT 0,
+  exact    INTEGER NOT NULL DEFAULT 0,     -- overs predicted exactly right
+  scored   INTEGER NOT NULL DEFAULT 0,     -- overs scored
+  PRIMARY KEY (match_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS scores_rank_idx ON scores (match_id, points DESC, exact DESC, user_id);

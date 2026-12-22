@@ -14,21 +14,22 @@ log = logging.getLogger("krikbuzz.simulator")
 
 
 class Bus:
-    """In-process publish/subscribe. The WebSocket hub subscribes to new balls here."""
+    """In-process publish/subscribe. The WebSocket hub subscribes here, to new balls ("ball") and
+    to overs whose predictions were just scored ("leaderboard")."""
 
     def __init__(self) -> None:
-        self._subscribers = []
+        self._subscribers: dict[str, list] = {}
 
-    def subscribe(self, callback):
-        self._subscribers.append(callback)
-        return lambda: self._subscribers.remove(callback)
+    def subscribe(self, callback, topic: str = "ball"):
+        self._subscribers.setdefault(topic, []).append(callback)
+        return lambda: self._subscribers[topic].remove(callback)
 
-    async def publish(self, ball: dict) -> None:
-        for callback in list(self._subscribers):
+    async def publish(self, message: dict, topic: str = "ball") -> None:
+        for callback in list(self._subscribers.get(topic, ())):
             try:
-                await callback(ball)
+                await callback(message)
             except Exception:  # one bad subscriber must not stop the others
-                log.exception("ball subscriber failed")
+                log.exception("%s subscriber failed", topic)
 
 
 bus = Bus()
@@ -111,6 +112,7 @@ async def append_balls(match_id: str, count: int = 1, rng=random.random, due_eve
         state = match["sim_state"]
         seq = match["last_seq"]
         rows = []
+        settled = []
         for _ in range(count):
             ball, state = next_delivery(state, match["overs"], rng)
             seq += 1
@@ -129,7 +131,9 @@ async def append_balls(match_id: str, count: int = 1, rng=random.random, due_eve
             rows.append(row)
             if over_just_ended(row):
                 # Settle the over's predictions in the same transaction as the ball that ended it.
-                await score_over(conn, match_id, row["game"], row["innings"], row["over"])
+                result = await score_over(conn, match_id, row["game"], row["innings"], row["over"])
+                if result["scored"]:
+                    settled.append(result)
 
         await conn.execute(
             """UPDATE matches SET last_seq = %s, sim_state = %s, current_game = %s,
@@ -146,6 +150,8 @@ async def append_balls(match_id: str, count: int = 1, rng=random.random, due_eve
     balls = [to_ball_json(match_id, r) for r in rows]
     for b in balls:
         await bus.publish(b)
+    for result in settled:  # after the balls, so a fan sees the over end before its points move
+        await bus.publish({"matchId": match_id, "settled": result}, topic="leaderboard")
     return balls
 
 

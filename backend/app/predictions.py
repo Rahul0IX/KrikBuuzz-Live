@@ -34,23 +34,36 @@ def points_for(predicted: str, actual_runs: int) -> int:
     return POINTS_EXACT if distance == 0 else POINTS_ADJACENT if distance == 1 else 0
 
 
-async def score_over(conn, match_id: str, game: int, innings: int, over: int) -> int:
-    """Score every unscored prediction for one finished over. Runs inside the ball's transaction,
-    so a ball and the points it settles commit together. Returns how many were scored."""
+async def score_over(conn, match_id: str, game: int, innings: int, over: int) -> dict:
+    """Score every unscored prediction for one finished over and add the points to the running
+    totals. Runs inside the ball's transaction, so a ball, the points it settles and the totals all
+    commit together. Returns the over's runs, bucket and how many predictions were scored."""
     cur = await conn.execute(
         "SELECT COALESCE(SUM(runs), 0)::int AS runs FROM balls "
         "WHERE match_id = %s AND game = %s AND innings = %s AND over = %s",
         (match_id, game, innings, over),
     )
     runs = (await cur.fetchone())["runs"]
+    # One statement: score the predictions and fold the points into `scores`. A fan has at most one
+    # prediction per over, so each fan appears once in `scored` and the upsert never repeats a row.
     cur = await conn.execute(
-        """UPDATE predictions
-              SET points = CASE bucket WHEN '0-5' THEN %s WHEN '6-10' THEN %s ELSE %s END,
-                  scored_at = now()
-            WHERE match_id = %s AND game = %s AND innings = %s AND over = %s AND points IS NULL""",
-        (*(points_for(b, runs) for b in BUCKETS), match_id, game, innings, over),
+        """WITH scored AS (
+               UPDATE predictions
+                  SET points = CASE bucket WHEN '0-5' THEN %s WHEN '6-10' THEN %s ELSE %s END,
+                      scored_at = now()
+                WHERE match_id = %s AND game = %s AND innings = %s AND over = %s AND points IS NULL
+            RETURNING user_id, points)
+           INSERT INTO scores (match_id, user_id, points, exact, scored)
+           SELECT %s, user_id, points, (points = %s)::int, 1 FROM scored
+           ON CONFLICT (match_id, user_id) DO UPDATE
+              SET points = scores.points + EXCLUDED.points,
+                  exact  = scores.exact + EXCLUDED.exact,
+                  scored = scores.scored + 1""",
+        (*(points_for(b, runs) for b in BUCKETS), match_id, game, innings, over,
+         match_id, POINTS_EXACT),
     )
-    return cur.rowcount
+    return {"game": game, "innings": innings, "over": over, "runs": runs,
+            "bucket": bucket_for(runs), "scored": cur.rowcount}
 
 
 def over_just_ended(ball: dict) -> bool:
