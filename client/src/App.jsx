@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, loadToken, saveToken } from './api.js';
+import { useMatchFeed } from './useMatchFeed.js';
 
 const MATCH_ID = 'demo';
-const POLL_MS = 1500;
-const KEEP = 40;
 
 function describe(b) {
   if (b.wicket) return `Wicket, ${b.wicketKind}: ${b.dismissed} out`;
@@ -24,50 +23,62 @@ function badge(b) {
   return String(b.runs);
 }
 
-function Feed() {
-  const [balls, setBalls] = useState([]);
-  const [status, setStatus] = useState('loading'); // loading | ready | error
-  const lastSeq = useRef(0);
+function ConnectionBadge({ status }) {
+  const label = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', error: 'Offline' }[status];
+  return <span className={`live ${status === 'live' ? '' : 'off'}`}>{label}</span>;
+}
 
-  const poll = useCallback(async () => {
-    try {
-      const data = await api(`/matches/${MATCH_ID}/balls?since=${lastSeq.current}`);
-      if (data.balls.length) {
-        lastSeq.current = data.balls[data.balls.length - 1].seq;
-        setBalls((prev) => [...prev, ...data.balls].slice(-KEEP));
-      }
-      setStatus('ready');
-    } catch {
-      setStatus('error');
-    }
-  }, []);
+function Scoreboard({ board, status }) {
+  return (
+    <section aria-labelledby="board-title" className="card board">
+      <div className="card-head">
+        <h2 id="board-title">Scoreboard</h2>
+        <ConnectionBadge status={status} />
+      </div>
+      {!board && status !== 'error' && <p className="muted">Loading the scoreboard&hellip;</p>}
+      {status === 'error' && <p className="notice" role="alert">This match could not be found.</p>}
+      {board && board.innings.length === 0 && <p className="muted">Waiting for the first ball.</p>}
+      {board && board.innings.map((inn) => (
+        <p className="line" key={inn.innings}>
+          <span className="team">{inn.team}</span>
+          <span className="score">{inn.runs}/{inn.wickets}</span>
+          <span className="muted">
+            {inn.overs} ov{inn.complete ? ', innings over' : ''} &middot; RR {inn.runRate.toFixed(2)}
+          </span>
+        </p>
+      ))}
+      {board && board.result && <p className="result">{board.result}</p>}
+      {board && !board.result && board.runsNeeded != null && (
+        <p className="need">
+          Need {board.runsNeeded} from {board.ballsRemaining} balls
+          {board.requiredRate != null ? ` (required rate ${board.requiredRate.toFixed(2)})` : ''}
+        </p>
+      )}
+      {board && !board.result && board.target != null && board.runsNeeded == null && (
+        <p className="need">Target {board.target}</p>
+      )}
+    </section>
+  );
+}
 
-  useEffect(() => {
-    poll();
-    const id = setInterval(poll, POLL_MS);
-    return () => clearInterval(id);
-  }, [poll]);
-
+function Feed({ balls, status }) {
   const newestFirst = [...balls].reverse();
-
   return (
     <section aria-labelledby="feed-title" className="card">
       <div className="card-head">
         <h2 id="feed-title">Ball by ball</h2>
-        <span className={`live ${status === 'error' ? 'off' : ''}`}>
-          {status === 'error' ? 'Reconnecting' : 'Live'}
-        </span>
       </div>
-      {status === 'error' && (
-        <p className="notice" role="status">Can&apos;t reach the server. Trying again&hellip;</p>
+      {status === 'reconnecting' && (
+        <p className="notice" role="status">Connection lost. Reconnecting and catching up&hellip;</p>
       )}
-      {status === 'loading' && <p className="muted">Loading the match&hellip;</p>}
-      {status === 'ready' && balls.length === 0 && (
+      {status === 'connecting' && balls.length === 0 && <p className="muted">Loading the match&hellip;</p>}
+      {status === 'live' && balls.length === 0 && (
         <p className="muted">No balls bowled yet. The first delivery is on its way.</p>
       )}
       <ol className="feed" aria-live="polite" aria-relevant="additions">
         {newestFirst.map((b) => (
-          <li key={b.seq} className={`ball ${b.wicket ? 'is-wicket' : ''} ${b.runs >= 4 ? 'is-boundary' : ''}`}>
+          <li key={b.seq} data-seq={b.seq}
+              className={`ball ${b.wicket ? 'is-wicket' : ''} ${b.runs >= 4 ? 'is-boundary' : ''}`}>
             <span className="over">{b.label}</span>
             <span className="runs" aria-hidden="true">{badge(b)}</span>
             <span className="text">
@@ -78,6 +89,16 @@ function Feed() {
         ))}
       </ol>
     </section>
+  );
+}
+
+function Match() {
+  const { balls, board, status } = useMatchFeed(MATCH_ID);
+  return (
+    <>
+      <Scoreboard board={board} status={status} />
+      <Feed balls={balls} status={status} />
+    </>
   );
 }
 
@@ -169,7 +190,7 @@ export default function App() {
         )}
       </header>
       <main id="main">
-        <Feed />
+        <Match />
         {!booting && !session && <AuthPanel onAuth={onAuth} />}
       </main>
     </>
