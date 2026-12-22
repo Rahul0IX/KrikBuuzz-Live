@@ -3,7 +3,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -13,6 +13,7 @@ from . import db, simulator
 from .auth import router as auth_router
 from .auth import seed_users
 from .config import settings
+from .hub import hub
 from .matches import router as matches_router
 
 log = logging.getLogger("krikbuzz")
@@ -24,12 +25,14 @@ async def lifespan(_app: FastAPI):
     await db.migrate()
     await seed_users()
     await simulator.seed_matches()
+    unsubscribe = simulator.bus.subscribe(hub.on_ball)
 
     stop = asyncio.Event()
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
     try:
         yield
     finally:
+        unsubscribe()
         stop.set()
         if sim_task:
             await sim_task
@@ -47,6 +50,11 @@ async def health():
 
 app.include_router(auth_router)
 app.include_router(matches_router)
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket):
+    await hub.serve(ws)
 
 
 @app.exception_handler(StarletteHTTPException)
