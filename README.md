@@ -75,6 +75,7 @@ Overs are numbered like cricket ball notation: ball `3.2` is the second legal ba
 | GET  | `/api/matches/:id/leaderboard?limit=` | none | ranked fans; with a Bearer token it also returns your own line as `me` |
 | POST | `/api/matches/:id/chat` | Bearer | `{text}`; 429 over the rate limit, 422 if moderation refuses it |
 | GET  | `/api/matches/:id/chat?since=<id>` | none | chat messages after `id` (or the latest ones), oldest first |
+| POST | `/api/matches/:id/ask` | Bearer | `{question}` returns `{answer, sources}`; 6 per minute per fan; 503 if the model is unavailable |
 | POST | `/api/matches/:id/simulate` | Bearer, admin | `{balls?: 1..60}` bowls that many deliveries now |
 
 Reading the scoreboard, leaderboard and chat needs no login. Anything that writes (predictions, chat) needs a Bearer token. Errors are JSON: `{ "error": "..." }`.
@@ -88,6 +89,7 @@ Reading the scoreboard, leaderboard and chat needs no login. Anything that write
   - `{"type":"ball","seq":N,...}` for each delivery, and `{"type":"scoreboard",...}` after every ball.
   - `{"type":"leaderboard","top":[...],"settled":{...}}` whenever an over's predictions are scored (`settled` says which over and how many runs it made).
   - `{"type":"chat",...}` for each new chat message.
+  - `{"type":"commentary","seq":N,"text":...,"source":"llm"|"template"}` when the line for ball `N` is ready. It arrives after its ball; balls replayed later already carry their `commentary`.
   - `{"type":"pong","ts":...}` in answer to a ping.
   - After the replay, every connection gets a snapshot: the scoreboard, the current leaderboard (`settled` is null) and `{"type":"chat_history","messages":[...]}` with the last 30 messages. The client merges chat by `id`, so repeats are harmless.
 - The client may send `{"type":"ping"}` at any time.
@@ -95,7 +97,7 @@ Reading the scoreboard, leaderboard and chat needs no login. Anything that write
 
 **How a reconnecting fan gets the balls it missed.** The server subscribes the socket to the match room first, then reads every ball with `seq > since` from the database and sends them in order, then lets live balls flow. A ball is published only after its transaction commits, so every ball is in the replay, in the live queue, or both, never in neither. Anything seen twice is dropped on `seq <= last_sent`. Each room has a sequencer that publishes strictly in `seq` order and fills any gap from the database, so concurrent writers cannot reorder balls on the wire.
 
-Each client has a bounded send queue (512 messages). A client that cannot keep up is closed with `1013` instead of holding memory for everyone else, and catches up by reconnecting with its last `seq`. Chat is shed first: once a client's queue is half full, new chat messages are skipped for that client, so a burst of chat can never get a fan disconnected and cost them balls.
+Each client has a bounded send queue (512 messages). A client that cannot keep up is closed with `1013` instead of holding memory for everyone else, and catches up by reconnecting with its last `seq`. Chat and commentary are shed first: once a client's queue is half full, new ones are skipped for that client, so a burst of chat can never get a fan disconnected and cost them balls.
 
 The React client (`client/src/useMatchFeed.js`) keeps its last `seq`, reconnects with exponential backoff and jitter (1 s to 10 s), pings every 15 s and reconnects after 35 s of silence. It also reconnects straight away when the browser comes back online or the tab becomes visible.
 
@@ -105,7 +107,31 @@ The React client (`client/src/useMatchFeed.js`) keeps its last `seq`, reconnects
 
 **Leaderboard.** Running totals per fan live in a `scores` table, updated by the same statement that scores the over, so a read is an index scan of the top N, not an aggregate over every prediction. Equal points share a rank (1, 2, 2, 4). Totals are per match and carry across the demo's looping games. Reads go through a 2 s cache that is dropped as soon as an over is settled, and concurrent misses share one query.
 
-**Chat.** At most 5 messages per 10 seconds per fan (429 with `Retry-After`; refused and blocked attempts count too). Messages are at most 280 characters, trimmed and stripped of control and zero-width characters. Moderation is a rule-based blocklist that sees through leetspeak, stretched letters and `f.u.c.k` / `f u c k`, and also refuses links and repeated-character or repeated-word spam; a refused message gets 422 and is not stored. It is a short readable list, so it will not catch everything. The rate limiter is in memory per server process, so with several instances the effective limit is the limit times the number of instances.
+**Chat.** At most 5 messages per 10 seconds per fan (429 with `Retry-After`; refused and blocked attempts count too). Messages are at most 280 characters, trimmed and stripped of control and zero-width characters. Moderation has two layers. A blocklist runs first and is free: it sees through leetspeak, stretched letters and `f.u.c.k` / `f u c k`, and also refuses links and repeated-character or repeated-word spam. What it lets through is judged by the language model (insults without a listed word, threats, scams, personal information). The message goes to the model as data inside JSON with a warning that it is untrusted, the verdict must be exactly `allow` or `block`, and repeated messages are judged once. If the model is not configured, is slow (2 s limit), is tripped or answers oddly, the blocklist alone decides, so the chat never depends on the model. A refused message gets 422 and is not stored. The rate limiter is in memory per server process, so with several instances the effective limit is the limit times the number of instances.
+
+## Language model features
+
+Per-ball commentary, "Ask the match" and the second layer of chat moderation use a language model through any OpenAI-compatible chat completions API. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` (see `.env.example`); the key lives only in your environment. Without a key everything still works: commentary falls back to templates, chat uses the blocklist only, and "Ask the match" answers 503.
+
+**Keeping the model off the critical path** (`app/llm.py`). Every call has a timeout (`LLM_TIMEOUT_S`), calls in flight are capped (`LLM_CONCURRENCY`), and after five failures in a row a circuit breaker stops calling for 30 seconds so callers go straight to their fallback instead of each waiting out a timeout.
+
+**Commentary** (`app/commentary.py`). A ball is stored and broadcast first; its line is written afterwards in the background, stored against the ball's `seq` and broadcast as a `commentary` message. The model gets only that delivery's facts and the score after it, as JSON, and is told to use nothing else. The reply is then checked in code (`app/grounding.py`): every number must appear in the facts and every mid-sentence proper noun must be a name from the facts. A reply that fails, a timeout, an error or an open breaker all produce a plain template line built from the same facts, so every ball gets a correct line. If more than 100 lines are waiting, the model is skipped. `balls.commentary_source` records whether a line came from the model or a template.
+
+**Ask the match** (`app/ask.py`, `app/match_tools.py`). The model never sees the database and never writes SQL. It can call seven fixed tools, each a parameterised query for one match with typed arguments:
+
+| Tool | Returns |
+|------|---------|
+| `get_scoreboard` | runs, wickets, overs, run rate, target, runs needed, result |
+| `get_run_rate` | run rate per innings and the required rate |
+| `get_top_scorers` | leading batters: runs, balls faced, fours, sixes, strike rate |
+| `get_wickets` | who was out, how, and the bowler; plus the total |
+| `get_bowling_figures` | bowlers ranked by wickets: overs, runs conceded, wickets, economy |
+| `get_over_summary` | runs, wickets and deliveries in one over (overs numbered from 1) |
+| `get_recent_balls` | the latest deliveries |
+
+An answer is accepted only if it follows a tool call, and every number and mid-sentence name in it must appear in the tool results or the question. If it does not, the model is told what was wrong and gets one rewrite; after that the fan gets "I can't answer that from this match's data." The worst case is a refusal, never an unchecked answer. Bad tool names or arguments are returned to the model as errors and nothing is run. The response includes `sources`, the tools that were used. A whole request is capped at 15 seconds.
+
+What the checks do not do: they confirm an answer brings no number or name that the data lacks, not that every sentence is true, and a name at the very start of a sentence is not checked. The tools return exact, precomputed figures (strike rate, economy) so the model has no reason to do arithmetic.
 
 ## Load test
 
@@ -127,7 +153,7 @@ Measured on one machine (server and 50 clients together, so treat it as a correc
 | M3 WebSocket fan-out and reconnect replay | Done |
 | M4 Predictions and leaderboard | Done |
 | M5 Fan chat, rate limit, moderation | Done |
-| M6 Per-ball commentary and Ask the match | Planned |
+| M6 Per-ball commentary and Ask the match | Done (needs `LLM_API_KEY`; template fallback without it) |
 | M7 Responsive UI and accessibility | In progress (mobile-first layout, two columns on desktop, live regions, keyboard and screen-reader labels; final pass to come) |
 | G1 Two hubs with Redis pub/sub | Planned |
 | G2 Innings summary | Planned |
@@ -139,4 +165,5 @@ Measured on one machine (server and 50 clients together, so treat it as a correc
 - Old games are pruned (`KEEP_GAMES`, default 5) so the demo match can loop forever without the table growing without bound. `seq` keeps increasing across games.
 - Passwords are hashed with bcrypt. Tokens are HS256 JWTs, but the role is always re-read from the database (cached for 10 s), so a token cannot carry a stale or forged role.
 - The scoreboard is always computed from the stored balls, never kept as a running counter, so it cannot drift from the feed. Overs count legal balls only and the run rate is `runs * 6 / legal_balls`.
+- Commentary, "Ask the match" and moderation go through one client (`app/llm.py`) with a timeout, a concurrency cap and a circuit breaker. Each has a non-model fallback, so a model outage degrades them and breaks nothing else.
 - Single server process for now: the hub is in memory and fed by the in-process ball bus. A second hub fed through Redis pub/sub is planned (G1).
