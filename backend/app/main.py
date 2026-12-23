@@ -21,6 +21,7 @@ from .llm import llm
 from .relay import Relay
 from .matches import router as matches_router
 from .predictions import router as predictions_router
+from .static import find_client_dir, mount_client
 from .summary import router as summary_router
 
 log = logging.getLogger("krikbuzz")
@@ -109,3 +110,11 @@ async def validation_error(_request: Request, exc: RequestValidationError):
 async def unhandled_error(_request: Request, exc: Exception):
     log.exception("unhandled error", exc_info=exc)
     return JSONResponse({"error": "Internal server error"}, status_code=500)
+
+
+# Last, so it only answers what no API route claimed. Skipped when the client has not been built.
+_client_dir = find_client_dir(settings.client_dir)
+if _client_dir:
+    mount_client(app, _client_dir)
+else:
+    log.info("client build not found; serving the API only")

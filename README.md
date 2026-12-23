@@ -39,6 +39,20 @@ Run the backend tests with `cd backend && python -m pytest`. They need `TEST_DAT
 
 Nothing secret is committed: `.env` is git-ignored and `.env.example` holds placeholders only.
 
+## Run it as one service (Docker)
+
+The API serves the built client too, so one container is the whole product (`Dockerfile`: builds the client, then runs the API with `CLIENT_DIR` pointing at it).
+
+```bash
+cp .env.example .env        # set JWT_SECRET at least; add LLM_API_KEY for the model features
+docker compose up --build   # Postgres, Redis, two API instances behind nginx
+# open http://localhost:8080
+```
+
+`docker-compose.yml` runs two API instances against one Postgres and one Redis, with nginx passing WebSocket upgrades through and spreading fans across both. To run a single container, build the image and give it `DATABASE_URL`, `JWT_SECRET` and optionally `REDIS_URL`, `LLM_*`; it listens on `$PORT` (default 8000) and `/api/health` is its health check.
+
+Deploying to a host: use any platform that runs a Docker image and offers Postgres (Render, Railway, Fly.io and similar). Set the environment variables from `.env.example` in its dashboard (never commit them), point `DATABASE_URL` at the managed database, and the service migrates and seeds itself on start. Add `REDIS_URL` if you run more than one instance. I could not run Docker in the build sandbox, so the image build and the compose file are untested here; the container layout was checked by running the server from exactly the files the image copies.
+
 ## Test logins
 
 Seeded on every start from the `ADMIN_*` and `FAN_*` variables in `.env.example`. These are demo accounts for the test deployment.
