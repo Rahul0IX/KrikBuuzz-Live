@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, loadToken, saveToken } from './api.js';
+import Chat from './components/Chat.jsx';
+import Leaderboard from './components/Leaderboard.jsx';
+import Predict from './components/Predict.jsx';
 import { useMatchFeed } from './useMatchFeed.js';
 
 const MATCH_ID = 'demo';
@@ -92,13 +95,23 @@ function Feed({ balls, status }) {
   );
 }
 
-function Match() {
-  const { balls, board, status } = useMatchFeed(MATCH_ID);
+function Match({ session, authPanel }) {
+  const { balls, board, status, leaderboard, chat, addChat } = useMatchFeed(MATCH_ID);
+  const settled = leaderboard.settled;
+  const settledKey = settled ? `${settled.game}-${settled.innings}-${settled.over}` : '';
   return (
-    <>
-      <Scoreboard board={board} status={status} />
-      <Feed balls={balls} status={status} />
-    </>
+    <div className="layout">
+      <div className="col">
+        <Scoreboard board={board} status={status} />
+        <Feed balls={balls} status={status} />
+      </div>
+      <div className="col">
+        {authPanel}
+        <Predict matchId={MATCH_ID} session={session} balls={balls} board={board} settledKey={settledKey} />
+        <Leaderboard leaderboard={leaderboard} me={session && session.user} />
+        <Chat matchId={MATCH_ID} session={session} chat={chat} addChat={addChat} />
+      </div>
+    </div>
   );
 }
 
@@ -190,8 +203,7 @@ export default function App() {
         )}
       </header>
       <main id="main">
-        <Match />
-        {!booting && !session && <AuthPanel onAuth={onAuth} />}
+        <Match session={session} authPanel={!booting && !session ? <AuthPanel onAuth={onAuth} /> : null} />
       </main>
     </>
   );

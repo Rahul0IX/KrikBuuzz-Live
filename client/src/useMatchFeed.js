@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const KEEP = 40;            // balls kept on screen
+const KEEP_CHAT = 100;      // chat messages kept on screen
 const PING_MS = 15000;      // heartbeat so a dead connection is noticed
 const STALE_MS = 35000;     // no message at all for this long: drop and reconnect
 
@@ -18,6 +19,8 @@ const CLOSE_SINCE_AHEAD = 4409;
 export function useMatchFeed(matchId) {
   const [balls, setBalls] = useState([]);
   const [board, setBoard] = useState(null);
+  const [leaderboard, setLeaderboard] = useState({ top: [], settled: null });
+  const [chat, setChat] = useState([]);
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | error
   const lastSeq = useRef(null);
 
@@ -32,6 +35,8 @@ export function useMatchFeed(matchId) {
     lastSeq.current = null;
     setBalls([]);
     setBoard(null);
+    setLeaderboard({ top: [], settled: null });
+    setChat([]);
     setStatus('connecting');
 
     function scheduleRetry() {
@@ -76,6 +81,12 @@ export function useMatchFeed(matchId) {
         } else if (msg.type === 'scoreboard') {
           setBoard(msg);
           setStatus('live');
+        } else if (msg.type === 'leaderboard') {
+          setLeaderboard({ top: msg.top, settled: msg.settled });
+        } else if (msg.type === 'chat_history') {
+          setChat((prev) => mergeChat(prev, msg.messages));
+        } else if (msg.type === 'chat') {
+          setChat((prev) => mergeChat(prev, [msg]));
         }
       };
       socket.onerror = () => { /* onclose follows */ };
@@ -122,5 +133,15 @@ export function useMatchFeed(matchId) {
     };
   }, [matchId]);
 
-  return { balls, board, status };
+  // A message the fan just posted is shown at once; the copy that arrives over the socket is a duplicate.
+  const addChat = useCallback((message) => setChat((prev) => mergeChat(prev, [message])), []);
+
+  return { balls, board, status, leaderboard, chat, addChat };
+}
+
+/** Merge chat messages by id, oldest first, keeping the newest KEEP_CHAT. */
+function mergeChat(existing, incoming) {
+  const byId = new Map(existing.map((m) => [m.id, m]));
+  for (const m of incoming) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-KEEP_CHAT);
 }

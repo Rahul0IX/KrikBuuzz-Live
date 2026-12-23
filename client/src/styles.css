@@ -42,7 +42,7 @@ body {
 .top h1 { margin: 0; font-size: 1.25rem; }
 .top h1 span { color: var(--brand); }
 .who { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
-main { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
 .card h2 { margin: 0 0 8px; font-size: 1.05rem; }
 .card-head { display: flex; align-items: center; justify-content: space-between; }
@@ -95,3 +95,28 @@ button.link { background: none; color: var(--brand); padding: 4px; font-weight: 
 .board .team { font-weight: 600; min-width: 9rem; }
 .board .score { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .board .need, .board .result { margin: 8px 0 0; font-weight: 600; color: var(--brand); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+@media (min-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+}
+.small { font-size: 0.85rem; }
+.points { font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 6px; }
+button.bucket {
+  background: var(--bg); color: var(--text); border: 2px solid var(--line); min-height: 44px;
+}
+button.bucket.chosen { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, var(--card)); }
+.picks { list-style: none; margin: 8px 0 0; padding: 0; font-size: 0.9rem; }
+.picks li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.won { color: var(--brand); font-weight: 700; }
+.board-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.board-table th, .board-table td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); }
+.board-table th { font-size: 0.8rem; color: var(--muted); border-top: 0; }
+.board-table .num { text-align: right; }
+.board-table tr.me { font-weight: 700; background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.chat { list-style: none; margin: 0 0 10px; padding: 0; height: 220px; overflow-y: auto; font-size: 0.95rem; overflow-wrap: anywhere; }
+.chat li { padding: 4px 0; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; min-width: 0; }
