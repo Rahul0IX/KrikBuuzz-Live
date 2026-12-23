@@ -97,6 +97,43 @@ class Hub:
             return len(room.clients) if room else 0
         return sum(len(r.clients) for r in self.rooms.values())
 
+    async def run_catch_up(self, stop: asyncio.Event, interval_s: float) -> None:
+        """Safety net: every few seconds, publish any ball that is in the database but that this
+        instance has not heard about (it was stored by another instance and the Redis message was
+        lost, or there is no Redis). Cheap: one query for all rooms with fans on this instance."""
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=interval_s)
+                return
+            except asyncio.TimeoutError:
+                pass
+            try:
+                await self.catch_up()
+            except Exception:
+                log.exception("catch-up failed")
+
+    async def catch_up(self) -> None:
+        ids = list(self.rooms)
+        if not ids:
+            return
+        rows = await fetch_all("SELECT id, last_seq FROM matches WHERE id = ANY(%s)", (ids,))
+        for row in rows:
+            room = self.rooms.get(row["id"])
+            if room is None or row["last_seq"] <= room.upto:
+                continue
+            async with room.lock:
+                while room.upto < row["last_seq"]:
+                    balls = await fetch_all(
+                        f"""SELECT {BALL_COLUMNS} FROM balls WHERE match_id = %s AND seq > %s AND seq <= %s
+                             ORDER BY seq LIMIT 200""",
+                        (row["id"], room.upto, row["last_seq"]),
+                    )
+                    if not balls:
+                        room.upto = row["last_seq"]   # those balls were pruned: nothing to send
+                        break
+                    for ball in balls:
+                        await self._publish(room, to_ball_json(row["id"], ball))
+
     async def on_ball(self, ball: dict) -> None:
         """Bus subscriber: called once per committed ball, possibly out of order or twice."""
         room = self.rooms.get(ball["matchId"])

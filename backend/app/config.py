@@ -56,6 +56,8 @@ class Settings:
     llm_model: str
     llm_timeout_s: int
     llm_concurrency: int
+    redis_url: str | None
+    catch_up_s: float
 
 
 def load_settings() -> Settings:
@@ -77,6 +79,8 @@ def load_settings() -> Settings:
         llm_model=os.environ.get("LLM_MODEL") or "gpt-4o-mini",
         llm_timeout_s=_int("LLM_TIMEOUT_S", 8),
         llm_concurrency=_int("LLM_CONCURRENCY", 4),
+        redis_url=os.environ.get("REDIS_URL") or None,
+        catch_up_s=float(os.environ.get("CATCH_UP_S") or 2),
     )
 
 

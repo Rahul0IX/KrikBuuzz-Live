@@ -18,6 +18,7 @@ from .config import settings
 from .hub import hub
 from .leaderboard import router as leaderboard_router
 from .llm import llm
+from .relay import Relay
 from .matches import router as matches_router
 from .predictions import router as predictions_router
 from .summary import router as summary_router
@@ -31,15 +32,20 @@ async def lifespan(_app: FastAPI):
     await db.migrate()
     await seed_users()
     await simulator.seed_matches()
-    unsubscribe_ball = simulator.bus.subscribe(hub.on_ball)
-    unsubscribe_settled = simulator.bus.subscribe(hub.on_settled, topic="leaderboard")
-    unsubscribe_chat = simulator.bus.subscribe(hub.on_chat, topic="chat")
+    unsubscribe_ball = simulator.bus.subscribe(hub.on_ball, remote=True)
+    unsubscribe_settled = simulator.bus.subscribe(hub.on_settled, topic="leaderboard", remote=True)
+    unsubscribe_chat = simulator.bus.subscribe(hub.on_chat, topic="chat", remote=True)
     unsubscribe_commentary = simulator.bus.subscribe(commentary.on_ball)
-    unsubscribe_lines = simulator.bus.subscribe(hub.on_commentary, topic="commentary")
+    unsubscribe_lines = simulator.bus.subscribe(hub.on_commentary, topic="commentary", remote=True)
     unsubscribe_summary = simulator.bus.subscribe(summary.on_ball)
-    unsubscribe_highlights = simulator.bus.subscribe(hub.on_summary, topic="summary")
+    unsubscribe_highlights = simulator.bus.subscribe(hub.on_summary, topic="summary", remote=True)
+
+    relay = Relay(settings.redis_url, simulator.bus) if settings.redis_url else None
+    if relay:
+        await relay.start()
 
     stop = asyncio.Event()
+    catch_up_task = asyncio.create_task(hub.run_catch_up(stop, settings.catch_up_s))
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
     try:
         yield
@@ -54,6 +60,9 @@ async def lifespan(_app: FastAPI):
         stop.set()
         if sim_task:
             await sim_task
+        await catch_up_task
+        if relay:
+            await relay.stop()
         await commentary.shutdown()
         await summary.shutdown()
         await llm.aclose()

@@ -14,22 +14,41 @@ log = logging.getLogger("krikbuzz.simulator")
 
 
 class Bus:
-    """In-process publish/subscribe. The WebSocket hub subscribes here, to new balls ("ball") and
-    to overs whose predictions were just scored ("leaderboard")."""
+    """In-process publish/subscribe.
+
+    Topics: "ball", "leaderboard" (an over was scored), "chat", "commentary", "summary".
+    A subscriber is either local-only (it does work that must happen once, such as asking the model for
+    commentary) or remote-aware (the WebSocket hub, which must also hear what other server instances
+    publish). With a relay attached, every published message is also sent to the other instances,
+    where it reaches only the remote-aware subscribers."""
 
     def __init__(self) -> None:
         self._subscribers: dict[str, list] = {}
+        self.relay = None
 
-    def subscribe(self, callback, topic: str = "ball"):
-        self._subscribers.setdefault(topic, []).append(callback)
-        return lambda: self._subscribers[topic].remove(callback)
+    def subscribe(self, callback, topic: str = "ball", remote: bool = False):
+        entry = (callback, remote)
+        self._subscribers.setdefault(topic, []).append(entry)
+        return lambda: self._subscribers[topic].remove(entry)
 
-    async def publish(self, message: dict, topic: str = "ball") -> None:
-        for callback in list(self._subscribers.get(topic, ())):
+    async def _deliver(self, topic: str, message: dict, remote_only: bool) -> None:
+        for callback, remote in list(self._subscribers.get(topic, ())):
+            if remote_only and not remote:
+                continue
             try:
                 await callback(message)
             except Exception:  # one bad subscriber must not stop the others
                 log.exception("%s subscriber failed", topic)
+
+    async def publish(self, message: dict, topic: str = "ball") -> None:
+        """A message made on this instance: every local subscriber, then the other instances."""
+        await self._deliver(topic, message, remote_only=False)
+        if self.relay is not None:
+            await self.relay.publish(topic, message)
+
+    async def deliver_remote(self, message: dict, topic: str) -> None:
+        """A message made on another instance: only the remote-aware subscribers."""
+        await self._deliver(topic, message, remote_only=True)
 
 
 bus = Bus()

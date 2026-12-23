@@ -4,7 +4,10 @@ Set TEST_DATABASE_URL (see .env.example). The database is wiped at the start of 
 import asyncio
 import json
 import os
+import shutil
 import socket
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -29,6 +32,8 @@ def _early_free_port() -> int:
 
 
 FAKE_LLM_PORT = _early_free_port()
+REDIS_BIN = shutil.which("redis-server")
+REDIS_PORT = _early_free_port()
 os.environ.update({
     "DATABASE_URL": _TEST_DB or "postgresql://unused:unused@127.0.0.1:1/unused",
     "JWT_SECRET": "test-secret-test-secret-test-secret-123456",
@@ -41,7 +46,10 @@ os.environ.update({
     "LLM_BASE_URL": f"http://127.0.0.1:{FAKE_LLM_PORT}/v1",
     "LLM_API_KEY": "test-key",
     "LLM_TIMEOUT_S": "1",
+    "CATCH_UP_S": "1",
 })
+if REDIS_BIN:   # the relay tests need a real Redis; without one they are skipped and the app runs without it
+    os.environ["REDIS_URL"] = f"redis://127.0.0.1:{REDIS_PORT}/0"
 
 
 def _free_port() -> int:
@@ -133,7 +141,62 @@ def fake_llm(_fake_llm_server, base_url):
 
 
 @pytest.fixture(scope="session")
-def base_url(_fake_llm_server):
+def _redis_server():
+    if not REDIS_BIN:
+        yield None
+        return
+    proc = subprocess.Popen([REDIS_BIN, "--port", str(REDIS_PORT), "--bind", "127.0.0.1", "--save", "",
+                             "--appendonly", "no"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", REDIS_PORT), timeout=0.2):
+                break
+        except OSError:
+            time.sleep(0.05)
+    else:
+        proc.kill()
+        raise RuntimeError("redis-server did not start")
+    yield REDIS_PORT
+    proc.terminate()
+    proc.wait(timeout=10)
+
+
+@pytest.fixture(scope="session")
+def second_instance(base_url, _redis_server):
+    """Start another server process on the same database: `start(redis=True)` returns its base URL.
+    The in-process app is instance A; this is instance B."""
+    started = []
+
+    def start(redis: bool = True) -> str:
+        port = _free_port()
+        env = dict(os.environ, AUTO_SIM="false", CATCH_UP_S="0.5", LLM_API_KEY="",
+                   REDIS_URL=os.environ.get("REDIS_URL", "") if redis else "")
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port),
+             "--log-level", "warning"],
+            cwd=str(Path(__file__).resolve().parents[1]), env=env)
+        started.append(proc)
+        url = f"http://127.0.0.1:{port}"
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            try:
+                if httpx.get(f"{url}/api/health", timeout=0.5).status_code == 200:
+                    time.sleep(0.5 if redis else 0.1)   # let the Redis subscription settle
+                    return url
+            except httpx.HTTPError:
+                time.sleep(0.1)
+        raise RuntimeError("second instance did not start")
+
+    yield start
+    for proc in started:
+        proc.terminate()
+    for proc in started:
+        proc.wait(timeout=10)
+
+
+@pytest.fixture(scope="session")
+def base_url(_fake_llm_server, _redis_server):
     if not _TEST_DB:
         pytest.skip("TEST_DATABASE_URL is not set")
 

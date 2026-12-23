@@ -144,6 +144,17 @@ It opens the clients, drops some of them part-way through, reconnects them with 
 
 Measured on one machine (server and 50 clients together, so treat it as a correctness check rather than a capacity figure): 50 of 50 clients complete with no gaps or duplicates, latency p50 4 ms, p95 7 ms, max 7 ms, with 10 clients dropped and reconnected.
 
+## Running two instances
+
+Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each instance and start them on different ports. Fans can connect to either one.
+
+- Whichever instance stores a ball publishes it locally and to Redis. The other instance ignores its own messages and hands everything else to its hub, which orders balls by `seq` and fills any gap from the database.
+- Commentary and innings summaries are generated once, on the instance that stored the ball, then relayed.
+- Redis is an accelerator, not the source of truth. Every `CATCH_UP_S` seconds (default 2) each hub checks the database for balls newer than the last one it delivered and publishes them. If Redis is down or a message is lost, fans still get every ball in order, a couple of seconds late. Publishing to Redis never blocks or fails a ball.
+- Not shared between instances: the chat and "Ask the match" rate limiters and the short-lived leaderboard and chat caches. A fan who alternates between instances could send more than 5 chat messages per 10 s overall. Moving the limiter into Redis is the fix.
+
+Checked with two real server processes: a ball on instance A reaches a fan on instance B well within a second, both instances bowling at once give the same ordered sequence on both, and an instance with no Redis catches up through the database. A load test of 25 fans on each instance (5 on each dropped and reconnected) gave 25 of 25 complete on both, with no gaps or duplicates.
+
 ## Feature status
 
 | Feature | Status |
@@ -155,8 +166,8 @@ Measured on one machine (server and 50 clients together, so treat it as a correc
 | M5 Fan chat, rate limit, moderation | Done |
 | M6 Per-ball commentary and Ask the match | Done (needs `LLM_API_KEY`; template fallback without it) |
 | M7 Responsive UI and accessibility | In progress (mobile-first layout, two columns on desktop, live regions, keyboard and screen-reader labels; final pass to come) |
-| G1 Two hubs with Redis pub/sub | Planned |
-| G2 Innings summary | Planned |
+| G1 Two hubs with Redis pub/sub | Done (set `REDIS_URL`; verified with two instances in tests and a load test) |
+| G2 Innings summary with 3 highlights | Done (model with grounding checks, template fallback) |
 
 ## Design notes
 
@@ -166,4 +177,4 @@ Measured on one machine (server and 50 clients together, so treat it as a correc
 - Passwords are hashed with bcrypt. Tokens are HS256 JWTs, but the role is always re-read from the database (cached for 10 s), so a token cannot carry a stale or forged role.
 - The scoreboard is always computed from the stored balls, never kept as a running counter, so it cannot drift from the feed. Overs count legal balls only and the run rate is `runs * 6 / legal_balls`.
 - Commentary, "Ask the match" and moderation go through one client (`app/llm.py`) with a timeout, a concurrency cap and a circuit breaker. Each has a non-model fallback, so a model outage degrades them and breaks nothing else.
-- Single server process for now: the hub is in memory and fed by the in-process ball bus. A second hub fed through Redis pub/sub is planned (G1).
+- Each server instance keeps its own in-memory hub, fed by the in-process bus. With `REDIS_URL` set, balls, leaderboard updates, chat, commentary and innings summaries are also published to Redis (channel `kb:m:<matchId>`), and every other instance delivers them to its own fans. See "Running two instances".
