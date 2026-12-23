@@ -7,6 +7,7 @@ How an answer is kept honest:
      mid-sentence proper noun must too (grounding.py). If it does not, the model gets one chance to
      rewrite; after that the fan gets the refusal, never an unchecked answer.
 So the worst case is "I can't answer that", not an invented statistic."""
+import asyncio
 import json
 import logging
 
@@ -25,6 +26,7 @@ log = logging.getLogger("krikbuzz.ask")
 REFUSAL = "I can't answer that from this match's data."
 MAX_QUESTION = 300
 MAX_ROUNDS = 4
+DEADLINE_S = 15     # however many model calls it takes, a fan waits at most this long
 RATE_LIMIT, RATE_WINDOW_S = 6, 60.0
 
 SYSTEM_PROMPT = f"""You answer a cricket fan's question about one live match.
@@ -107,8 +109,9 @@ async def ask(match_id: str, body: AskIn, user: dict = Depends(current_user)):
     if not llm.enabled:
         raise HTTPException(503, "Ask the match is not available: no language model is configured")
     try:
-        result = await _answer(match_id, question)
-    except LLMError as exc:
+        async with asyncio.timeout(DEADLINE_S):
+            result = await _answer(match_id, question)
+    except (LLMError, asyncio.TimeoutError) as exc:
         log.warning("ask failed: %s", exc)
         raise HTTPException(503, "Ask the match is unavailable right now. Try again in a moment.") from None
     return result

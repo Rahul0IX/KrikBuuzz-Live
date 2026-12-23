@@ -235,3 +235,12 @@ def test_an_empty_match_says_so_instead_of_inventing(client, make_fan, new_match
                                 lambda p: (seen.update(tool_output(p)), say(REFUSAL))[1])
     ask(client, make_fan(), m, "Who is top scorer?")
     assert seen == {"note": "No balls have been bowled yet."}
+
+
+def test_a_slow_model_cannot_keep_a_fan_waiting_forever(client, make_fan, known_match, fake_llm, monkeypatch):
+    import app.ask as ask_module
+    monkeypatch.setattr(ask_module, "DEADLINE_S", 0.3)
+    fake_llm.delay = 0.6
+    fake_llm.responder = script(tool_call("get_scoreboard", {}), say(REFUSAL))
+    r = ask(client, make_fan(), known_match, "score?")
+    assert r.status_code == 503

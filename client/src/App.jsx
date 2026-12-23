@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, loadToken, saveToken } from './api.js';
+import Ask from './components/Ask.jsx';
 import Chat from './components/Chat.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import Predict from './components/Predict.jsx';
@@ -87,6 +88,7 @@ function Feed({ balls, status }) {
             <span className="text">
               <strong>{describe(b)}</strong>
               <span className="muted"> {b.bowler} to {b.batter}</span>
+              {b.commentary && <span className="comment">{b.commentary}</span>}
             </span>
           </li>
         ))}
@@ -109,6 +111,7 @@ function Match({ session, authPanel }) {
         {authPanel}
         <Predict matchId={MATCH_ID} session={session} balls={balls} board={board} settledKey={settledKey} />
         <Leaderboard leaderboard={leaderboard} me={session && session.user} />
+        <Ask matchId={MATCH_ID} session={session} />
         <Chat matchId={MATCH_ID} session={session} chat={chat} addChat={addChat} />
       </div>
     </div>

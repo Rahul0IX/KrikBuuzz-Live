@@ -81,6 +81,9 @@ export function useMatchFeed(matchId) {
         } else if (msg.type === 'scoreboard') {
           setBoard(msg);
           setStatus('live');
+        } else if (msg.type === 'commentary') {
+          // The line for a ball that is already on screen (balls from a replay carry theirs).
+          setBalls((prev) => prev.map((b) => (b.seq === msg.seq ? { ...b, commentary: msg.text } : b)));
         } else if (msg.type === 'leaderboard') {
           setLeaderboard({ top: msg.top, settled: msg.settled });
         } else if (msg.type === 'chat_history') {
