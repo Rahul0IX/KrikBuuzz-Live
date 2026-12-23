@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import commentary, db, simulator
+from . import commentary, db, simulator, summary
 from .ask import router as ask_router
 from .auth import router as auth_router
 from .auth import seed_users
@@ -20,6 +20,7 @@ from .leaderboard import router as leaderboard_router
 from .llm import llm
 from .matches import router as matches_router
 from .predictions import router as predictions_router
+from .summary import router as summary_router
 
 log = logging.getLogger("krikbuzz")
 
@@ -35,6 +36,8 @@ async def lifespan(_app: FastAPI):
     unsubscribe_chat = simulator.bus.subscribe(hub.on_chat, topic="chat")
     unsubscribe_commentary = simulator.bus.subscribe(commentary.on_ball)
     unsubscribe_lines = simulator.bus.subscribe(hub.on_commentary, topic="commentary")
+    unsubscribe_summary = simulator.bus.subscribe(summary.on_ball)
+    unsubscribe_highlights = simulator.bus.subscribe(hub.on_summary, topic="summary")
 
     stop = asyncio.Event()
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
@@ -46,10 +49,13 @@ async def lifespan(_app: FastAPI):
         unsubscribe_chat()
         unsubscribe_commentary()
         unsubscribe_lines()
+        unsubscribe_summary()
+        unsubscribe_highlights()
         stop.set()
         if sim_task:
             await sim_task
         await commentary.shutdown()
+        await summary.shutdown()
         await llm.aclose()
         await db.close_pool()
 
@@ -69,6 +75,7 @@ app.include_router(predictions_router)
 app.include_router(leaderboard_router)
 app.include_router(chat_router)
 app.include_router(ask_router)
+app.include_router(summary_router)
 
 
 @app.websocket("/ws")

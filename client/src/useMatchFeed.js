@@ -21,6 +21,7 @@ export function useMatchFeed(matchId) {
   const [board, setBoard] = useState(null);
   const [leaderboard, setLeaderboard] = useState({ top: [], settled: null });
   const [chat, setChat] = useState([]);
+  const [summaries, setSummaries] = useState([]);
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | error
   const lastSeq = useRef(null);
 
@@ -37,6 +38,7 @@ export function useMatchFeed(matchId) {
     setBoard(null);
     setLeaderboard({ top: [], settled: null });
     setChat([]);
+    setSummaries([]);
     setStatus('connecting');
 
     function scheduleRetry() {
@@ -84,6 +86,8 @@ export function useMatchFeed(matchId) {
         } else if (msg.type === 'commentary') {
           // The line for a ball that is already on screen (balls from a replay carry theirs).
           setBalls((prev) => prev.map((b) => (b.seq === msg.seq ? { ...b, commentary: msg.text } : b)));
+        } else if (msg.type === 'innings_summary') {
+          setSummaries((prev) => mergeSummaries(prev, [msg]));
         } else if (msg.type === 'leaderboard') {
           setLeaderboard({ top: msg.top, settled: msg.settled });
         } else if (msg.type === 'chat_history') {
@@ -136,10 +140,18 @@ export function useMatchFeed(matchId) {
     };
   }, [matchId]);
 
+  // Summaries are written after an innings ends, so ask for any we missed whenever we (re)connect.
+  useEffect(() => {
+    if (status !== 'live') return;
+    api(`/matches/${encodeURIComponent(matchId)}/summary`)
+      .then(({ summaries: found }) => setSummaries((prev) => mergeSummaries(prev, found)))
+      .catch(() => {});
+  }, [status, matchId]);
+
   // A message the fan just posted is shown at once; the copy that arrives over the socket is a duplicate.
   const addChat = useCallback((message) => setChat((prev) => mergeChat(prev, [message])), []);
 
-  return { balls, board, status, leaderboard, chat, addChat };
+  return { balls, board, status, leaderboard, chat, addChat, summaries };
 }
 
 /** Merge chat messages by id, oldest first, keeping the newest KEEP_CHAT. */
@@ -147,4 +159,11 @@ function mergeChat(existing, incoming) {
   const byId = new Map(existing.map((m) => [m.id, m]));
   for (const m of incoming) byId.set(m.id, m);
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-KEEP_CHAT);
+}
+
+/** Merge innings summaries by game and innings, keeping the newest four. */
+function mergeSummaries(existing, incoming) {
+  const byKey = new Map(existing.map((x) => [`${x.game}-${x.innings}`, x]));
+  for (const x of incoming) byKey.set(`${x.game}-${x.innings}`, x);
+  return [...byKey.values()].sort((a, b) => a.game - b.game || a.innings - b.innings).slice(-4);
 }

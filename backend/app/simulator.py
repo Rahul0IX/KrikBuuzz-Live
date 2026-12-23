@@ -146,6 +146,10 @@ async def append_balls(match_id: str, count: int = 1, rng=random.random, due_eve
                 "DELETE FROM balls WHERE match_id = %s AND game <= %s",
                 (match_id, state["game"] - settings.keep_games),
             )
+            await conn.execute(
+                "DELETE FROM innings_summaries WHERE match_id = %s AND game <= %s",
+                (match_id, state["game"] - settings.keep_games),
+            )
 
     balls = [to_ball_json(match_id, r) for r in rows]
     for b in balls:

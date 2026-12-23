@@ -88,3 +88,18 @@ CREATE INDEX IF NOT EXISTS scores_rank_idx ON scores (match_id, points DESC, exa
 
 -- Where a ball's commentary line came from: 'llm' (a language model wrote it) or 'template'.
 ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary_source TEXT;
+
+-- Three highlights written when an innings ends (by the model, or from a template if it is unavailable).
+CREATE TABLE IF NOT EXISTS innings_summaries (
+  match_id   TEXT    NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  game       INTEGER NOT NULL,
+  innings    INTEGER NOT NULL CHECK (innings IN (1, 2)),
+  team       TEXT    NOT NULL,
+  runs       INTEGER NOT NULL,
+  wickets    INTEGER NOT NULL,
+  overs      TEXT    NOT NULL,
+  highlights JSONB   NOT NULL,
+  source     TEXT    NOT NULL,          -- 'llm', 'mixed' (some lines replaced) or 'template'
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (match_id, game, innings)
+);

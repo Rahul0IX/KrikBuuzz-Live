@@ -68,8 +68,16 @@ class FakeLLM:
 
     @staticmethod
     def commentary_from_facts(payload: dict) -> dict:
-        if "moderate" in payload["messages"][0]["content"]:   # a chat moderation request
+        system = payload["messages"][0]["content"]
+        if "moderate" in system:   # a chat moderation request
             return {"role": "assistant", "content": '{"verdict":"allow"}'}
+        if "summarise one innings" in system:
+            facts = json.loads(payload["messages"][-1]["content"])
+            top = facts["topBatters"][0]
+            lines = [f"{top['name']} made {top['runs']} for {facts['team']}.",
+                     f"{facts['team']} finished on {facts['runs']}/{facts['wickets']}.",
+                     f"The innings lasted {facts['overs']} overs."]
+            return {"role": "assistant", "content": json.dumps({"highlights": lines})}
         facts = json.loads(payload["messages"][-1]["content"])
         runs = facts["runsScored"]
         line = f"{facts['bowler']} to {facts['batter']}, {runs} run{'s' if runs != 1 else ''}."

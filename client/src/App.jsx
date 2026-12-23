@@ -65,6 +65,22 @@ function Scoreboard({ board, status }) {
   );
 }
 
+function InningsSummary({ summaries, game }) {
+  const mine = summaries.filter((x) => x.game === game);
+  if (mine.length === 0) return null;
+  return (
+    <section aria-labelledby="summary-title" className="card">
+      <div className="card-head"><h2 id="summary-title">Innings summary</h2></div>
+      {mine.map((x) => (
+        <div key={x.innings} className="summary">
+          <h3>{x.team} {x.runs}/{x.wickets} <span className="muted">({x.overs} ov)</span></h3>
+          <ul>{x.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Feed({ balls, status }) {
   const newestFirst = [...balls].reverse();
   return (
@@ -98,13 +114,14 @@ function Feed({ balls, status }) {
 }
 
 function Match({ session, authPanel }) {
-  const { balls, board, status, leaderboard, chat, addChat } = useMatchFeed(MATCH_ID);
+  const { balls, board, status, leaderboard, chat, addChat, summaries } = useMatchFeed(MATCH_ID);
   const settled = leaderboard.settled;
   const settledKey = settled ? `${settled.game}-${settled.innings}-${settled.over}` : '';
   return (
     <div className="layout">
       <div className="col">
         <Scoreboard board={board} status={status} />
+        {board && <InningsSummary summaries={summaries} game={board.game} />}
         <Feed balls={balls} status={status} />
       </div>
       <div className="col">
