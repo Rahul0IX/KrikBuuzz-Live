@@ -95,7 +95,7 @@ function Feed({ balls, status }) {
       {status === 'live' && balls.length === 0 && (
         <p className="muted">No balls bowled yet. The first delivery is on its way.</p>
       )}
-      <ol className="feed" aria-live="polite" aria-relevant="additions">
+      <ol className="feed" role="list" tabIndex={0} aria-labelledby="feed-title" aria-live="polite" aria-relevant="additions">
         {newestFirst.map((b) => (
           <li key={b.seq} data-seq={b.seq}
               className={`ball ${b.wicket ? 'is-wicket' : ''} ${b.runs >= 4 ? 'is-boundary' : ''}`}>

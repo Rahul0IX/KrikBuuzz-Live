@@ -40,15 +40,17 @@ export default function Chat({ matchId, session, chat, addChat }) {
   return (
     <section aria-labelledby="chat-title" className="card">
       <div className="card-head"><h2 id="chat-title">Fan chat</h2></div>
-      <ul className="chat" ref={logRef} onScroll={onScroll} role="log" aria-live="polite"
-          aria-label="Chat messages" tabIndex={0}>
-        {chat.length === 0 && <li className="muted">No messages yet. Say something about the match.</li>}
-        {chat.map((m) => (
-          <li key={m.id}>
-            <strong>{m.user.name}</strong> <span>{m.text}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="chat" ref={logRef} onScroll={onScroll} role="log" aria-live="polite"
+           aria-label="Chat messages" tabIndex={0}>
+        <ul role="list">
+          {chat.length === 0 && <li className="muted">No messages yet. Say something about the match.</li>}
+          {chat.map((m) => (
+            <li key={m.id}>
+              <strong>{m.user.name}</strong> <span>{m.text}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       {session ? (
         <form onSubmit={send} className="chat-form">
           <label className="sr-only" htmlFor="chat-input">Message</label>

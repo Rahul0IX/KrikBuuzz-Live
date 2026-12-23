@@ -25,7 +25,7 @@ export default function Predict({ matchId, session, balls, board, settledKey }) 
   const current = target && mine.predictions.find((p) => p.innings === target.innings && p.over === target.over);
 
   async function choose(bucket) {
-    if (!target || busy) return;
+    if (!target || busy || current) return;
     setBusy(true);
     setMessage('');
     try {
@@ -56,11 +56,11 @@ export default function Predict({ matchId, session, balls, board, settledKey }) 
           <p id="predict-q">
             Runs in <strong>{overName(target)}</strong>? Exact bucket 10 points, next bucket 3.
           </p>
-          <div role="radiogroup" aria-labelledby="predict-q" className="buckets">
+          <div role="group" aria-labelledby="predict-q" className="buckets">
             {BUCKETS.map((b) => (
-              <button key={b} type="button" role="radio" aria-checked={current ? current.bucket === b : false}
+              <button key={b} type="button" aria-pressed={current ? current.bucket === b : false}
                       className={`bucket ${current && current.bucket === b ? 'chosen' : ''}`}
-                      disabled={busy || Boolean(current)} onClick={() => choose(b)}>
+                      aria-disabled={busy || Boolean(current)} onClick={() => choose(b)}>
                 {b}
               </button>
             ))}

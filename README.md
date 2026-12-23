@@ -155,6 +155,14 @@ Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each insta
 
 Checked with two real server processes: a ball on instance A reaches a fan on instance B well within a second, both instances bowling at once give the same ordered sequence on both, and an instance with no Redis catches up through the database. A load test of 25 fans on each instance (5 on each dropped and reconnected) gave 25 of 25 complete on both, with no gaps or duplicates.
 
+## Accessibility
+
+Checked in a real browser with axe-core (WCAG 2.0/2.1 A and AA plus best practices) at phone and desktop widths, in light and dark mode, logged out, after a failed login, logged in, after a prediction, after a failed "Ask the match" call and after sending a chat message: no violations. Also checked by keyboard alone: a skip link is the first Tab stop; login, predicting, asking and chatting all work with Tab, Shift+Tab and Enter; focus stays on the button after a prediction; focus outlines are visible; the ball feed and the chat log are focusable so they can be scrolled with the keyboard.
+
+- Loading ("Loading the scoreboard"), empty ("Waiting for the first ball", "No messages yet") and error states (match not found, connection lost and catching up, login errors, blocked or rate-limited chat, "Ask the match" unavailable) all have text, and errors use `role="alert"` or `role="status"`.
+- New balls and chat messages are announced through polite live regions. Prediction buckets are a labelled group of buttons with `aria-pressed`.
+- Animation is switched off for people who ask for reduced motion.
+
 ## Feature status
 
 | Feature | Status |
@@ -165,7 +173,7 @@ Checked with two real server processes: a ball on instance A reaches a fan on in
 | M4 Predictions and leaderboard | Done |
 | M5 Fan chat, rate limit, moderation | Done |
 | M6 Per-ball commentary and Ask the match | Done (needs `LLM_API_KEY`; template fallback without it) |
-| M7 Responsive UI and accessibility | In progress (mobile-first layout, two columns on desktop, live regions, keyboard and screen-reader labels; final pass to come) |
+| M7 Responsive UI and accessibility | Done (see "Accessibility" below) |
 | G1 Two hubs with Redis pub/sub | Done (set `REDIS_URL`; verified with two instances in tests and a load test) |
 | G2 Innings summary with 3 highlights | Done (model with grounding checks, template fallback) |
 
