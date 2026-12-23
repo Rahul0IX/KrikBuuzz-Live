@@ -13,6 +13,7 @@ import json
 import logging
 import re
 
+from . import grounding
 from .db import fetch_one
 from .llm import LLMError, llm
 from .scoreboard import get_scoreboard
@@ -94,28 +95,6 @@ def template_line(facts: dict) -> str:
     return f"{_plural(runs, 'run')}. {who}.{tail}"
 
 
-# ---- the check that keeps invented numbers and names out ----
-
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-_WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
-CRICKET_WORDS = {"wicket", "four", "six", "wide", "no", "ball", "bye", "byes", "run", "runs", "out",
-                 "over", "dot", "lbw", "bowled", "caught", "stumped", "leg"}
-
-
-def _numbers_in(text: str) -> set[str]:
-    found = set()
-    for token in _NUMBER.findall(text):
-        found.add(token)
-        if "." in token:
-            whole, frac = token.split(".")
-            found.update({whole, frac, token.rstrip("0").rstrip("."), str(float(token))})
-    return found
-
-
-def _facts_text(facts: dict) -> str:
-    return json.dumps(facts, ensure_ascii=False)
-
-
 def validate(text: str, facts: dict) -> tuple[str | None, str | None]:
     """(clean line, None) if the model's text is acceptable, else (None, reason)."""
     lines = [ln.strip() for ln in (text or "").strip().strip("\"'").splitlines() if ln.strip()]
@@ -124,23 +103,8 @@ def validate(text: str, facts: dict) -> tuple[str | None, str | None]:
     line = re.sub(r"\s+", " ", lines[0])
     if len(line) > MAX_LENGTH:
         return None, "too long"
-
-    allowed_numbers = _numbers_in(_facts_text(facts))
-    extra = _numbers_in(line) - allowed_numbers
-    if extra:
-        return None, f"numbers not in the facts: {sorted(extra)}"
-
-    allowed_words = {w.lower() for w in _WORD.findall(_facts_text(facts))} | CRICKET_WORDS
-    for match in _WORD.finditer(line):
-        word = match.group().rstrip(".")
-        if len(word) < 2 or word.isupper() or not word[0].isupper():
-            continue  # initials, emphasis in capitals, ordinary lowercase words
-        before = line[:match.start()].rstrip()
-        if not before or before[-1] in ".!?":
-            continue  # sentence start: capitalised anyway
-        if word.lower() not in allowed_words:
-            return None, f"name not in the facts: {word}"
-    return line, None
+    reason = grounding.check(line, json.dumps(facts, ensure_ascii=False))
+    return (None, reason) if reason else (line, None)
 
 
 async def write_line(ball: dict, board: dict | None, use_llm: bool = True) -> tuple[str, str]:

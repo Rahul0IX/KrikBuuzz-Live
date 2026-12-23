@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import commentary, db, simulator
+from .ask import router as ask_router
 from .auth import router as auth_router
 from .auth import seed_users
 from .chat import router as chat_router
@@ -67,6 +68,7 @@ app.include_router(matches_router)
 app.include_router(predictions_router)
 app.include_router(leaderboard_router)
 app.include_router(chat_router)
+app.include_router(ask_router)
 
 
 @app.websocket("/ws")
