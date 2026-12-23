@@ -1,6 +1,7 @@
 """Over-by-over run predictions.
 
 A fan predicts how many runs an over will produce, as a bucket: "0-5", "6-10" or "11+".
+  - One prediction per fan per over: a second attempt for the same over is refused (409).
   - It locks when the over starts, meaning the first delivery of that over (a wide counts) has
     been stored, or an earlier over or innings of the game has already moved on.
   - It is scored when the over ends: 10 points for the exact bucket, 3 for the adjacent one, else 0.
@@ -117,13 +118,14 @@ async def predict(match_id: str, body: PredictionIn, user: dict = Depends(curren
         cur = await conn.execute(
             """INSERT INTO predictions (user_id, match_id, game, innings, over, bucket, created_at)
                VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp())
-               ON CONFLICT (user_id, match_id, game, innings, over)
-               DO UPDATE SET bucket = EXCLUDED.bucket, created_at = clock_timestamp()
-               RETURNING game, innings, over, bucket, points, (xmax = 0) AS created""",
+               ON CONFLICT (user_id, match_id, game, innings, over) DO NOTHING
+               RETURNING game, innings, over, bucket, points""",
             (user["id"], match_id, game, body.innings, body.over, body.bucket),
         )
         row = await cur.fetchone()
-    return {"prediction": prediction_json(row), "created": row["created"]}
+        if row is None:
+            raise HTTPException(409, "You have already predicted this over")
+    return {"prediction": prediction_json(row)}
 
 
 @router.get("/{match_id}/predictions")

@@ -51,14 +51,19 @@ def test_prediction_needs_a_login_and_valid_input(client, fan_token, new_match):
     assert predict(client, fan_token, "no-such-match").status_code == 404
 
 
-def test_a_prediction_can_be_changed_until_the_over_starts(client, fan_token, new_match):
+def test_a_fan_gets_one_prediction_per_over(client, fan_token, make_fan, new_match):
     m = new_match()
     first = predict(client, fan_token, m, bucket="0-5")
-    assert first.status_code == 200 and first.json()["created"] is True
-    second = predict(client, fan_token, m, bucket="11+")
-    assert second.status_code == 200 and second.json()["created"] is False
+    assert first.status_code == 200
+    assert first.json()["prediction"] == {"innings": 1, "over": 0, "bucket": "0-5", "points": None, "game": 1}
+    # The same fan, the same over: refused, whatever the bucket, and the first one stands.
+    assert predict(client, fan_token, m, bucket="11+").status_code == 409
+    assert predict(client, fan_token, m, bucket="0-5").status_code == 409
     mine = client.get(f"/api/matches/{m}/predictions", headers=bearer(fan_token)).json()
-    assert [(p["innings"], p["over"], p["bucket"]) for p in mine["predictions"]] == [(1, 0, "11+")]
+    assert [(p["innings"], p["over"], p["bucket"]) for p in mine["predictions"]] == [(1, 0, "0-5")]
+    # Another over, and another fan, are separate predictions.
+    assert predict(client, fan_token, m, over=1, bucket="6-10").status_code == 200
+    assert predict(client, make_fan(), m, bucket="11+").status_code == 200
     assert client.get(f"/api/matches/{m}/predictions").status_code == 401
 
 

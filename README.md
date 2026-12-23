@@ -70,7 +70,7 @@ Overs are numbered like cricket ball notation: ball `3.2` is the second legal ba
 | GET  | `/api/matches` | none | list matches |
 | GET  | `/api/matches/:id/balls?since=<seq>` | none | `{balls: [...]}`, every ball after `seq`, ascending |
 | GET  | `/api/matches/:id/scoreboard` | none | innings totals, overs (legal balls only), run rate, target, required rate, result |
-| POST | `/api/matches/:id/predictions` | Bearer | `{innings: 1\|2, over, bucket: "0-5"\|"6-10"\|"11+"}`; 409 once the over has started |
+| POST | `/api/matches/:id/predictions` | Bearer | `{innings: 1\|2, over, bucket: "0-5"\|"6-10"\|"11+"}`; 409 if you already predicted that over or it has started |
 | GET  | `/api/matches/:id/predictions` | Bearer | your predictions for the current game, and your total points |
 | GET  | `/api/matches/:id/leaderboard?limit=` | none | ranked fans; with a Bearer token it also returns your own line as `me` |
 | POST | `/api/matches/:id/chat` | Bearer | `{text}`; 429 over the rate limit, 422 if moderation refuses it |
@@ -103,7 +103,7 @@ The React client (`client/src/useMatchFeed.js`) keeps its last `seq`, reconnects
 
 ## Predictions, leaderboard and chat
 
-**Predictions.** A fan predicts the runs in one over as a bucket (`0-5`, `6-10`, `11+`). An over locks when its first delivery is stored (a wide counts), and a prediction can be changed until then. The lock and the ball insert exclude each other through the match row (a ball holds it `FOR UPDATE`, a prediction `FOR SHARE`), so a prediction either commits before the over's first ball or is refused with 409. A test hammers the endpoint with eight fans while a ball is bowled and checks that every accepted prediction was stored before that ball. When the over ends (sixth legal ball, or the innings ending), its predictions are scored in the same transaction as that ball: 10 points for the exact bucket, 3 for the adjacent one, 0 otherwise. The over total counts every run off its deliveries, extras included. If an innings ends early (all out), predictions for overs that never happened stay unscored.
+**Predictions.** A fan predicts the runs in one over as a bucket (`0-5`, `6-10`, `11+`). A fan gets one prediction per over; a second attempt for the same over is refused with 409 and the first one stands. An over locks when its first delivery is stored (a wide counts). The lock and the ball insert exclude each other through the match row (a ball holds it `FOR UPDATE`, a prediction `FOR SHARE`), so a prediction either commits before the over's first ball or is refused with 409. A test hammers the endpoint with eight fans while a ball is bowled and checks that every accepted prediction was stored before that ball. When the over ends (sixth legal ball, or the innings ending), its predictions are scored in the same transaction as that ball: 10 points for the exact bucket, 3 for the adjacent one, 0 otherwise. The over total counts every run off its deliveries, extras included. If an innings ends early (all out), predictions for overs that never happened stay unscored.
 
 **Leaderboard.** Running totals per fan live in a `scores` table, updated by the same statement that scores the over, so a read is an index scan of the top N, not an aggregate over every prediction. Equal points share a rank (1, 2, 2, 4). Totals are per match and carry across the demo's looping games. Reads go through a 2 s cache that is dropped as soon as an over is settled, and concurrent misses share one query.
 

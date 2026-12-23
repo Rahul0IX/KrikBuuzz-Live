@@ -30,10 +30,11 @@ export default function Predict({ matchId, session, balls, board, settledKey }) 
     setMessage('');
     try {
       await api(`/matches/${matchId}/predictions`, { token, method: 'POST', body: { ...target, bucket } });
-      setMessage(`Saved: ${bucket} runs. You can change it until the over starts.`);
+      setMessage(`Locked in: ${bucket} runs. A prediction cannot be changed.`);
       refresh();
     } catch (err) {
-      setMessage(err.status === 409 ? 'That over has just started, so it is locked. Try the next one.' : err.message);
+      setMessage(err.message);
+      if (err.status === 409) refresh();
     } finally {
       setBusy(false);
     }
@@ -59,12 +60,12 @@ export default function Predict({ matchId, session, balls, board, settledKey }) 
             {BUCKETS.map((b) => (
               <button key={b} type="button" role="radio" aria-checked={current ? current.bucket === b : false}
                       className={`bucket ${current && current.bucket === b ? 'chosen' : ''}`}
-                      disabled={busy} onClick={() => choose(b)}>
+                      disabled={busy || Boolean(current)} onClick={() => choose(b)}>
                 {b}
               </button>
             ))}
           </div>
-          <p className="muted small" role="status">{message || (current ? `Your pick: ${current.bucket}` : 'Pick a bucket.')}</p>
+          <p className="muted small" role="status">{message || (current ? `Your pick: ${current.bucket}. It is locked in.` : 'Pick a bucket. You get one prediction per over.')}</p>
         </>
       )}
       {session && recent.length > 0 && (
