@@ -68,6 +68,8 @@ class FakeLLM:
 
     @staticmethod
     def commentary_from_facts(payload: dict) -> dict:
+        if "moderate" in payload["messages"][0]["content"]:   # a chat moderation request
+            return {"role": "assistant", "content": '{"verdict":"allow"}'}
         facts = json.loads(payload["messages"][-1]["content"])
         runs = facts["runsScored"]
         line = f"{facts['bowler']} to {facts['batter']}, {runs} run{'s' if runs != 1 else ''}."

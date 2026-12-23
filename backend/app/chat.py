@@ -72,7 +72,7 @@ async def post_message(match_id: str, body: ChatIn, response: Response, user: di
         raise HTTPException(400, "Message cannot be empty")
     if len(text) > MAX_LENGTH:
         raise HTTPException(400, f"Message is too long (at most {MAX_LENGTH} characters)")
-    reason = moderation.check(text)
+    reason = await moderation.review(text)
     if reason:
         raise HTTPException(422, f"Message blocked by moderation ({reason})")
     if await fetch_one("SELECT 1 FROM matches WHERE id = %s", (match_id,)) is None:
