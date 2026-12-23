@@ -21,11 +21,12 @@ async def recv_json(ws, timeout=10):
 
 
 async def snapshot(ws):
-    """The two messages every connection gets after its replay: the scoreboard, then the leaderboard."""
+    """The messages every connection gets after its replay: scoreboard, leaderboard, recent chat."""
     board = await recv_json(ws)
     assert board["type"] == "scoreboard"
     top = await recv_json(ws)
     assert top["type"] == "leaderboard"
+    assert (await recv_json(ws))["type"] == "chat_history"
     return board, top
 
 

@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import db, simulator
 from .auth import router as auth_router
 from .auth import seed_users
+from .chat import router as chat_router
 from .config import settings
 from .hub import hub
 from .leaderboard import router as leaderboard_router
@@ -29,6 +30,7 @@ async def lifespan(_app: FastAPI):
     await simulator.seed_matches()
     unsubscribe_ball = simulator.bus.subscribe(hub.on_ball)
     unsubscribe_settled = simulator.bus.subscribe(hub.on_settled, topic="leaderboard")
+    unsubscribe_chat = simulator.bus.subscribe(hub.on_chat, topic="chat")
 
     stop = asyncio.Event()
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
@@ -37,6 +39,7 @@ async def lifespan(_app: FastAPI):
     finally:
         unsubscribe_ball()
         unsubscribe_settled()
+        unsubscribe_chat()
         stop.set()
         if sim_task:
             await sim_task
@@ -56,6 +59,7 @@ app.include_router(auth_router)
 app.include_router(matches_router)
 app.include_router(predictions_router)
 app.include_router(leaderboard_router)
+app.include_router(chat_router)
 
 
 @app.websocket("/ws")
@@ -65,7 +69,7 @@ async def websocket_endpoint(ws: WebSocket):
 
 @app.exception_handler(StarletteHTTPException)
 async def http_error(_request: Request, exc: StarletteHTTPException):
-    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+    return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
 
 @app.exception_handler(RequestValidationError)

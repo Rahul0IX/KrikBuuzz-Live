@@ -24,7 +24,7 @@ import time
 
 from fastapi import WebSocket
 
-from . import leaderboard
+from . import chat, leaderboard
 from .db import fetch_all, fetch_one
 from .scoreboard import get_scoreboard
 from .simulator import BALL_COLUMNS, to_ball_json
@@ -53,7 +53,11 @@ class Client:
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_LIMIT)
         self.overflowed = False
 
-    def offer(self, item) -> None:
+    def offer(self, item, droppable: bool = False) -> None:
+        """Queue an item. A droppable one (chat) is skipped once the queue is half full, so a burst
+        of chat can never push a slow fan over the limit and get them disconnected: balls come first."""
+        if droppable and self.queue.qsize() >= QUEUE_LIMIT // 2:
+            return
         try:
             self.queue.put_nowait(item)
         except asyncio.QueueFull:
@@ -125,6 +129,17 @@ class Hub:
             for client in list(room.clients):
                 client.offer((None, text, None))
 
+    async def on_chat(self, message: dict) -> None:
+        """Bus subscriber: a fan posted a chat message."""
+        match_id = message["matchId"]
+        chat.invalidate_recent(match_id)
+        room = self.rooms.get(match_id)
+        if not room:
+            return
+        text = dumps(message)
+        for client in list(room.clients):
+            client.offer((None, text, None), droppable=True)
+
     async def _publish(self, room: Room, ball: dict) -> None:
         """Serialise once, then offer to every client in the room."""
         score = await get_scoreboard(ball["matchId"], upto_seq=ball["seq"])
@@ -154,6 +169,8 @@ class Hub:
             last_sent = await self._replay(ws, match_id, since)  # 2. then replay from the database
             await ws.send_text(dumps(await get_scoreboard(match_id, upto_seq=last_sent)))
             await ws.send_text(dumps(leaderboard.message(match_id, await leaderboard.top(match_id))))
+            await ws.send_text(dumps({"type": "chat_history", "matchId": match_id,
+                                      "messages": await chat.recent(match_id)}))
 
             writer = asyncio.create_task(self._writer(client, last_sent))  # 3. then go live
             reader = asyncio.create_task(self._reader(client))

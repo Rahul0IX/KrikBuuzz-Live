@@ -4,12 +4,10 @@ Reads come from the `scores` table (kept up to date when an over is scored) thro
 in-process cache. The cache is dropped the moment an over is settled here, and expires after a
 couple of seconds so that a settle on another server instance shows up too. Concurrent misses share
 one query, so a burst of fans reconnecting after an over does not become a burst of queries."""
-import asyncio
-import time
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .auth import optional_user
+from .cache import SingleFlightCache
 from .db import fetch_all, fetch_one
 
 CACHE_ROWS = 100
@@ -18,12 +16,11 @@ LIVE_TOP = 20  # how many rows the live WebSocket message carries
 
 router = APIRouter(prefix="/api/matches", tags=["leaderboard"])
 
-_cache: dict[str, tuple[float, list[dict]]] = {}
-_locks: dict[str, asyncio.Lock] = {}
+_cache = SingleFlightCache(CACHE_TTL_S)
 
 
 def invalidate(match_id: str) -> None:
-    _cache.pop(match_id, None)
+    _cache.invalidate(match_id)
 
 
 def clear_cache() -> None:
@@ -55,19 +52,8 @@ async def _query_top(match_id: str, limit: int) -> list[dict]:
 
 async def top(match_id: str, limit: int = LIVE_TOP) -> list[dict]:
     """The top `limit` fans (at most CACHE_ROWS), served from the cache when it is fresh."""
-    hit = _cache.get(match_id)
-    if hit is None or hit[0] < time.monotonic():
-        lock = _locks.setdefault(match_id, asyncio.Lock())
-        async with lock:
-            hit = _cache.get(match_id)
-            if hit is None or hit[0] < time.monotonic():
-                if len(_cache) > 500:
-                    _cache.clear()
-                hit = (time.monotonic() + CACHE_TTL_S, await _query_top(match_id, CACHE_ROWS))
-                _cache[match_id] = hit
-        if len(_locks) > 500:
-            _locks.clear()
-    return hit[1][:limit]
+    rows = await _cache.get(match_id, lambda: _query_top(match_id, CACHE_ROWS))
+    return rows[:limit]
 
 
 async def rank_of(match_id: str, user_id: int) -> dict | None:
