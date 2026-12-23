@@ -140,6 +140,15 @@ class Hub:
         for client in list(room.clients):
             client.offer((None, text, None), droppable=True)
 
+    async def on_commentary(self, line: dict) -> None:
+        """Bus subscriber: the commentary line for a ball is ready. Like chat, it is shed first."""
+        room = self.rooms.get(line["matchId"])
+        if not room:
+            return
+        text = dumps(line)
+        for client in list(room.clients):
+            client.offer((None, text, None), droppable=True)
+
     async def _publish(self, room: Room, ball: dict) -> None:
         """Serialise once, then offer to every client in the room."""
         score = await get_scoreboard(ball["matchId"], upto_seq=ball["seq"])

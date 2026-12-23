@@ -90,7 +90,7 @@ def test_a_live_ball_reaches_every_connected_client(base_url, admin_token):
                 balls, others = await read_balls(ws, 3)
                 assert [x["seq"] for x in balls] == [last + 1, last + 2, last + 3]
                 assert all(x["type"] == "ball" for x in balls)
-                assert all(o["type"] == "scoreboard" for o in others)
+                assert all(o["type"] in ("scoreboard", "commentary") for o in others)
     asyncio.run(run())
 
 
@@ -134,8 +134,13 @@ def test_scoreboard_snapshot_after_each_ball_matches_the_rest_api(base_url, admi
         async with connect(ws_url(base_url, matchId="practice", since=last)) as ws:
             await snapshot(ws)
             await bowl(base_url, admin_token, 6)
-            _, boards = await read_balls(ws, 6)
-            final = await recv_json(ws) if len(boards) < 6 else boards[-1]
+            _, others = await read_balls(ws, 6)
+            boards = [o for o in others if o["type"] == "scoreboard"]
+            while len(boards) < 6:   # the sixth scoreboard follows the sixth ball
+                message = await recv_json(ws)
+                if message["type"] == "scoreboard":
+                    boards.append(message)
+            final = boards[-1]
             async with httpx.AsyncClient(base_url=base_url) as c:
                 rest = (await c.get("/api/matches/practice/scoreboard")).json()
             assert final["seq"] == rest["seq"]

@@ -1,6 +1,8 @@
 """API tests run the real app (uvicorn in a thread) against a real, empty Postgres database.
 
 Set TEST_DATABASE_URL (see .env.example). The database is wiped at the start of the run."""
+import asyncio
+import json
 import os
 import socket
 import threading
@@ -18,6 +20,15 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 # app.config reads its settings once at import time. Without a TEST_DATABASE_URL the app is
 # pointed at an unreachable address, so a unit test can never touch a real database.
 _TEST_DB = os.environ.get("TEST_DATABASE_URL")
+
+
+def _early_free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+FAKE_LLM_PORT = _early_free_port()
 os.environ.update({
     "DATABASE_URL": _TEST_DB or "postgresql://unused:unused@127.0.0.1:1/unused",
     "JWT_SECRET": "test-secret-test-secret-test-secret-123456",
@@ -26,6 +37,10 @@ os.environ.update({
     "ADMIN_PASSWORD": "Admin#12345",
     "FAN_EMAIL": "fan@krikbuzz.test",
     "FAN_PASSWORD": "Fan#12345",
+    # The app talks to a local stand-in for the model API (see FakeLLM below), never a real one.
+    "LLM_BASE_URL": f"http://127.0.0.1:{FAKE_LLM_PORT}/v1",
+    "LLM_API_KEY": "test-key",
+    "LLM_TIMEOUT_S": "1",
 })
 
 
@@ -35,8 +50,80 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+class FakeLLM:
+    """A stand-in for an OpenAI-compatible chat completions API.
+
+    `responder(payload) -> message dict` decides each answer; the default writes a correct
+    commentary line from the facts it is given. Tests replace it to simulate bad or failing models."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+        self.reset()
+
+    def reset(self) -> None:
+        self.calls.clear()
+        self.responder = self.commentary_from_facts
+        self.status = 200
+        self.delay = 0.0
+
+    @staticmethod
+    def commentary_from_facts(payload: dict) -> dict:
+        facts = json.loads(payload["messages"][-1]["content"])
+        runs = facts["runsScored"]
+        line = f"{facts['bowler']} to {facts['batter']}, {runs} run{'s' if runs != 1 else ''}."
+        if "battingTeam" in facts:
+            line += f" {facts['battingTeam']} {facts['score']}."
+        return {"role": "assistant", "content": line}
+
+    def app(self):
+        from starlette.applications import Starlette
+        from starlette.responses import JSONResponse
+        from starlette.routing import Route
+
+        async def completions(request):
+            payload = await request.json()
+            self.calls.append(payload)
+            if self.delay:
+                await asyncio.sleep(self.delay)
+            if self.status != 200:
+                return JSONResponse({"error": "simulated failure"}, status_code=self.status)
+            return JSONResponse({"choices": [{"message": self.responder(payload)}]})
+
+        return Starlette(routes=[Route("/v1/chat/completions", completions, methods=["POST"])])
+
+
+_fake_llm = FakeLLM()
+
+
 @pytest.fixture(scope="session")
-def base_url():
+def _fake_llm_server():
+    import uvicorn
+    server = uvicorn.Server(uvicorn.Config(_fake_llm.app(), host="127.0.0.1", port=FAKE_LLM_PORT, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 15
+    while not server.started:
+        if time.time() > deadline:
+            raise RuntimeError("fake LLM did not start")
+        time.sleep(0.05)
+    yield
+    server.should_exit = True
+    thread.join(timeout=10)
+
+
+@pytest.fixture
+def fake_llm(_fake_llm_server, base_url):
+    """The fake model API, reset for this test. The app's breaker is reset too."""
+    from app.llm import llm
+    _fake_llm.reset()
+    llm.reset()
+    yield _fake_llm
+    _fake_llm.reset()
+    llm.reset()
+
+
+@pytest.fixture(scope="session")
+def base_url(_fake_llm_server):
     if not _TEST_DB:
         pytest.skip("TEST_DATABASE_URL is not set")
 

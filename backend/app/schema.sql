@@ -85,3 +85,6 @@ CREATE TABLE IF NOT EXISTS scores (
   PRIMARY KEY (match_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS scores_rank_idx ON scores (match_id, points DESC, exact DESC, user_id);
+
+-- Where a ball's commentary line came from: 'llm' (a language model wrote it) or 'template'.
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary_source TEXT;

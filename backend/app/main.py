@@ -9,13 +9,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import db, simulator
+from . import commentary, db, simulator
 from .auth import router as auth_router
 from .auth import seed_users
 from .chat import router as chat_router
 from .config import settings
 from .hub import hub
 from .leaderboard import router as leaderboard_router
+from .llm import llm
 from .matches import router as matches_router
 from .predictions import router as predictions_router
 
@@ -31,6 +32,8 @@ async def lifespan(_app: FastAPI):
     unsubscribe_ball = simulator.bus.subscribe(hub.on_ball)
     unsubscribe_settled = simulator.bus.subscribe(hub.on_settled, topic="leaderboard")
     unsubscribe_chat = simulator.bus.subscribe(hub.on_chat, topic="chat")
+    unsubscribe_commentary = simulator.bus.subscribe(commentary.on_ball)
+    unsubscribe_lines = simulator.bus.subscribe(hub.on_commentary, topic="commentary")
 
     stop = asyncio.Event()
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
@@ -40,9 +43,13 @@ async def lifespan(_app: FastAPI):
         unsubscribe_ball()
         unsubscribe_settled()
         unsubscribe_chat()
+        unsubscribe_commentary()
+        unsubscribe_lines()
         stop.set()
         if sim_task:
             await sim_task
+        await commentary.shutdown()
+        await llm.aclose()
         await db.close_pool()
 
 

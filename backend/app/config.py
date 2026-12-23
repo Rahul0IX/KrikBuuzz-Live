@@ -51,6 +51,11 @@ class Settings:
     tick_ms: int
     demo_overs: int
     keep_games: int
+    llm_base_url: str
+    llm_api_key: str | None
+    llm_model: str
+    llm_timeout_s: int
+    llm_concurrency: int
 
 
 def load_settings() -> Settings:
@@ -67,6 +72,11 @@ def load_settings() -> Settings:
         tick_ms=_int("SIM_TICK_MS", 2500),
         demo_overs=_int("DEMO_OVERS", 10),
         keep_games=_int("KEEP_GAMES", 5),
+        llm_base_url=(os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
+        llm_api_key=os.environ.get("LLM_API_KEY") or None,
+        llm_model=os.environ.get("LLM_MODEL") or "gpt-4o-mini",
+        llm_timeout_s=_int("LLM_TIMEOUT_S", 8),
+        llm_concurrency=_int("LLM_CONCURRENCY", 4),
     )
 
 
