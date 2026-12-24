@@ -25,6 +25,13 @@ from .static import find_client_dir, mount_client
 from .summary import router as summary_router
 
 log = logging.getLogger("krikbuzz")
+# Uvicorn only configures its own loggers, so without this the app's INFO lines (start-up
+# configuration, for instance) are dropped and only warnings reach the log.
+if not log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    log.addHandler(_handler)
+    log.setLevel(logging.INFO)
 
 
 @asynccontextmanager
