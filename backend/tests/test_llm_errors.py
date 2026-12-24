@@ -26,6 +26,7 @@ def test_a_refusal_carries_the_status_model_and_provider_message(fake_llm):
 
 def test_reasoning_effort_is_sent_only_when_configured(fake_llm):
     from app.llm import llm as app_llm
+    fake_llm.responder = lambda payload: {"role": "assistant", "content": "ok"}
 
     async def call(effort):
         probe = LLM(app_llm.base_url, "test-key", "m", 1, 1, reasoning_effort=effort)
