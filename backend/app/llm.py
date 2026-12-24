@@ -84,17 +84,35 @@ class LLM:
             if res.is_error:
                 # The provider's own explanation (wrong model name, bad key, quota) is what is needed
                 # to fix a deployment; it never contains our key.
-                detail = " ".join(res.text.split())[:200]
+                detail = " ".join(res.text.split())[:500]
+                if res.status_code == 429:
+                    # Rate limited: stop asking at once (further requests only count against the
+                    # limit) and wait at least as long as the provider asks.
+                    self._trip(self._retry_after(res))
+                    raise LLMError(f"HTTP 429 from {self.base_url} for model '{self.model}', pausing: {detail}")
                 raise LLMError(f"HTTP {res.status_code} from {self.base_url} for model '{self.model}': {detail}")
             message = res.json()["choices"][0]["message"]
-        except LLMError:
-            self._record_failure()
+        except LLMError as exc:
+            if "HTTP 429" not in str(exc):
+                self._record_failure()
             raise
         except (httpx.HTTPError, asyncio.TimeoutError, KeyError, IndexError, ValueError, TypeError) as exc:
             self._record_failure()
             raise LLMError(f"{type(exc).__name__}: {exc}") from exc
         self._failures = 0
         return message
+
+    def _retry_after(self, res: httpx.Response) -> float:
+        try:
+            asked = float(res.headers.get("retry-after", 0))
+        except ValueError:
+            asked = 0.0
+        return min(300.0, max(2 * self.breaker_pause_s, asked))
+
+    def _trip(self, pause_s: float) -> None:
+        self._open_until = self.clock() + pause_s
+        self._failures = 0
+        log.warning("LLM circuit opened for %.0fs (rate limited)", pause_s)
 
     def _record_failure(self) -> None:
         self._failures += 1
