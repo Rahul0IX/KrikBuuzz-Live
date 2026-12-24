@@ -203,9 +203,26 @@ async def _guarded(match_id: str, game: int, innings: int, end_seq: int) -> None
             _locks.clear()
 
 
+_only_when_watched = False
+_watchers = None   # callable(match_id) -> number of fans connected here
+
+
+def configure(only_when_watched: bool = False, watchers=None) -> None:
+    global _only_when_watched, _watchers
+    _only_when_watched = only_when_watched
+    _watchers = watchers
+
+
+def nobody_watching(match_id: str) -> bool:
+    return _only_when_watched and _watchers is not None and _watchers(match_id) == 0
+
+
 async def on_ball(ball: dict) -> None:
-    """Bus subscriber (this instance's own balls only). Returns at once."""
-    if not ball["inningsEnd"]:
+    """Bus subscriber (this instance's own balls only). Returns at once.
+
+    With nobody watching no model call is spent: the summary is written the first time someone asks
+    for it (GET /summary, which the client does on joining), so a fan never misses it."""
+    if not ball["inningsEnd"] or nobody_watching(ball["matchId"]):
         return
     task = asyncio.create_task(_guarded(ball["matchId"], ball["game"], ball["innings"], ball["seq"]))
     _pending.add(task)

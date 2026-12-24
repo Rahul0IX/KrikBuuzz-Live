@@ -46,6 +46,7 @@ os.environ.update({
     "LLM_BASE_URL": f"http://127.0.0.1:{FAKE_LLM_PORT}/v1",
     "LLM_API_KEY": "test-key",
     "LLM_TIMEOUT_S": "1",
+    "LLM_ONLY_WHEN_WATCHED": "false",   # most tests bowl over REST with no fan connected
     "CATCH_UP_S": "1",
 })
 if REDIS_BIN:   # the relay tests need a real Redis; without one they are skipped and the app runs without it

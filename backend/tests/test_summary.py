@@ -164,3 +164,19 @@ def test_the_summary_is_pushed_when_an_innings_ends(client, base_url, admin_toke
     assert pushed["matchId"] == m and pushed["innings"] == 1 and len(pushed["highlights"]) == 3
     stored = get_summary(client, m).json()["summaries"]
     assert pushed in stored
+
+
+def test_nothing_is_spent_on_a_summary_when_nobody_is_watching():
+    watching = {"n": 0}
+    ball = {"matchId": "m", "inningsEnd": True, "game": 1, "innings": 1, "seq": 1}
+    try:
+        summary.configure(only_when_watched=True, watchers=lambda m: watching["n"])
+        assert summary.nobody_watching("m")
+        asyncio.run(summary.on_ball(ball))
+        assert not summary._pending                      # no task, so no model call
+        watching["n"] = 1
+        assert not summary.nobody_watching("m")
+        summary.configure()                              # off: the default for the other tests
+        assert not summary.nobody_watching("m")
+    finally:
+        summary.configure()
