@@ -4,7 +4,9 @@ A real-time cricket match centre: live scoreboard, ball-by-ball feed, over predi
 
 An always-live demo match (id `demo`) is driven by a built-in ball simulator, so there is always something happening.
 
-**Stack:** React (Vite) client, Python FastAPI backend, PostgreSQL.
+**Live link:** _not deployed yet, add the URL here once it is hosted (see "Run it as one service")._
+
+**Stack:** React (Vite) client, Python FastAPI backend, PostgreSQL, optional Redis. How it fits together, the data model, the trade-offs and what breaks first at 100,000 fans are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```
 client/    React app (Vite)
@@ -200,3 +202,7 @@ Checked in a real browser with axe-core (WCAG 2.0/2.1 A and AA plus best practic
 - The scoreboard is always computed from the stored balls, never kept as a running counter, so it cannot drift from the feed. Overs count legal balls only and the run rate is `runs * 6 / legal_balls`.
 - Commentary, "Ask the match" and moderation go through one client (`app/llm.py`) with a timeout, a concurrency cap and a circuit breaker. Each has a non-model fallback, so a model outage degrades them and breaks nothing else.
 - Each server instance keeps its own in-memory hub, fed by the in-process bus. With `REDIS_URL` set, balls, leaderboard updates, chat, commentary and innings summaries are also published to Redis (channel `kb:m:<matchId>`), and every other instance delivers them to its own fans. See "Running two instances".
+
+## AI usage log
+
+_To be written by the author before submitting: which AI tools were used for what (design, code, tests, docs), what was accepted, what was changed or rejected, and how the output was checked. The model features inside the product itself (commentary, "Ask the match", chat moderation, innings summary) are described under "Language model features"._
