@@ -16,6 +16,7 @@ import re
 from . import grounding
 from .db import fetch_one
 from .llm import LLMError, llm
+from .ratelimit import SlidingWindowLimiter
 from .scoreboard import get_scoreboard
 from .simulator import bus
 
@@ -141,9 +142,36 @@ async def _process(ball: dict, use_llm: bool) -> None:
         log.exception("commentary for seq %s failed", ball.get("seq"))
 
 
+_budget: SlidingWindowLimiter | None = None
+_only_when_watched = False
+_watchers = None   # callable(match_id) -> number of fans connected here
+
+
+def configure(per_minute: int = 0, only_when_watched: bool = False, watchers=None) -> None:
+    """Optional limits for model quotas that are small. Both off by default.
+
+    per_minute: at most this many model calls a minute for commentary; the other balls get the
+                template line at once instead of a refused request.
+    only_when_watched: use the model only while at least one fan on this instance has the match open."""
+    global _budget, _only_when_watched, _watchers
+    _budget = SlidingWindowLimiter(per_minute, 60.0) if per_minute > 0 else None
+    _only_when_watched = only_when_watched
+    _watchers = watchers
+
+
+def use_model_for(ball: dict) -> bool:
+    if len(_pending) >= MAX_PENDING:   # behind by too much: skip the model, keep the feed honest
+        return False
+    if _only_when_watched and _watchers is not None and _watchers(ball["matchId"]) == 0:
+        return False
+    if _budget is not None and _budget.hit("commentary") > 0:
+        return False
+    return True
+
+
 async def on_ball(ball: dict) -> None:
     """Bus subscriber. Returns at once; the line is produced in the background."""
-    use_llm = len(_pending) < MAX_PENDING   # behind by too much: skip the model, keep the feed honest
+    use_llm = use_model_for(ball)
     task = asyncio.create_task(_process(ball, use_llm))
     _pending.add(task)
     task.add_done_callback(_pending.discard)

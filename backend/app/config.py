@@ -55,6 +55,8 @@ class Settings:
     llm_api_key: str | None
     llm_model: str
     llm_reasoning_effort: str | None
+    commentary_per_min: int
+    commentary_only_when_watched: bool
     llm_timeout_s: int
     llm_concurrency: int
     redis_url: str | None
@@ -80,6 +82,8 @@ def load_settings() -> Settings:
         llm_api_key=os.environ.get("LLM_API_KEY") or None,
         llm_model=os.environ.get("LLM_MODEL") or "gpt-4o-mini",
         llm_reasoning_effort=os.environ.get("LLM_REASONING_EFFORT") or None,
+        commentary_per_min=_int("COMMENTARY_PER_MIN", 0),
+        commentary_only_when_watched=os.environ.get("COMMENTARY_ONLY_WHEN_WATCHED", "false").lower() == "true",
         llm_timeout_s=_int("LLM_TIMEOUT_S", 8),
         llm_concurrency=_int("LLM_CONCURRENCY", 4),
         redis_url=os.environ.get("REDIS_URL") or None,

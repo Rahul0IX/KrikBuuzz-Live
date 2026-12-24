@@ -204,3 +204,28 @@ def test_the_breaker_opens_and_closes_by_itself():
         assert model.available                    # after the pause one trial call is allowed
         await model.aclose()
     asyncio.run(run())
+
+
+def test_model_budget_and_watching_limit_when_the_model_is_used():
+    from app import commentary
+    ball = {"matchId": "m"}
+    watching = {"n": 0}
+    try:
+        commentary.configure()                                   # defaults: always use the model
+        assert all(commentary.use_model_for(ball) for _ in range(20))
+
+        commentary.configure(per_minute=3)                       # a budget: three, then templates
+        assert [commentary.use_model_for(ball) for _ in range(5)] == [True, True, True, False, False]
+
+        commentary.configure(only_when_watched=True, watchers=lambda m: watching["n"])
+        assert commentary.use_model_for(ball) is False           # nobody has the match open
+        watching["n"] = 2
+        assert commentary.use_model_for(ball) is True
+
+        commentary.configure(per_minute=1, only_when_watched=True, watchers=lambda m: watching["n"])
+        watching["n"] = 0
+        assert commentary.use_model_for(ball) is False and commentary.use_model_for(ball) is False
+        watching["n"] = 1                                        # unwatched balls did not use the budget
+        assert commentary.use_model_for(ball) is True and commentary.use_model_for(ball) is False
+    finally:
+        commentary.configure()

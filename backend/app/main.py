@@ -47,6 +47,7 @@ async def lifespan(_app: FastAPI):
     unsubscribe_ball = simulator.bus.subscribe(hub.on_ball, remote=True)
     unsubscribe_settled = simulator.bus.subscribe(hub.on_settled, topic="leaderboard", remote=True)
     unsubscribe_chat = simulator.bus.subscribe(hub.on_chat, topic="chat", remote=True)
+    commentary.configure(settings.commentary_per_min, settings.commentary_only_when_watched, hub.count)
     unsubscribe_commentary = simulator.bus.subscribe(commentary.on_ball)
     unsubscribe_lines = simulator.bus.subscribe(hub.on_commentary, topic="commentary", remote=True)
     unsubscribe_summary = simulator.bus.subscribe(summary.on_ball)
