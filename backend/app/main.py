@@ -30,6 +30,10 @@ log = logging.getLogger("krikbuzz")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await db.open_pool()
+    if llm.enabled:
+        log.info("LLM configured: %s, model %s", llm.base_url, llm.model)
+    else:
+        log.info("LLM_API_KEY not set: template commentary, Ask the match unavailable")
     await db.migrate()
     await seed_users()
     await simulator.seed_matches()

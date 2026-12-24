@@ -30,6 +30,10 @@ def test_root_and_deep_links_return_the_page(client):
         assert r.headers["cache-control"] == "no-cache"
 
 
+def test_head_requests_to_the_page_are_answered(client):
+    assert client.head("/").status_code == 200
+
+
 def test_real_files_are_served_and_hashed_assets_are_cached(client):
     r = client.get("/assets/app-abc123.js")
     assert r.status_code == 200 and "immutable" in r.headers["cache-control"]

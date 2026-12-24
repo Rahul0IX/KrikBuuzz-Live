@@ -27,7 +27,7 @@ def mount_client(app: FastAPI, root: Path) -> None:
     root = root.resolve()
     index = root / "index.html"
 
-    @app.get("/{path:path}", include_in_schema=False)
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def client(path: str):
         first = path.split("/", 1)[0]
         if first in NO_FALLBACK:

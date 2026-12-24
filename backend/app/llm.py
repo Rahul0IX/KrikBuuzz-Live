@@ -77,8 +77,15 @@ class LLM:
                     res = await self._http().post(
                         f"{self.base_url}/chat/completions", json=body,
                         headers={"authorization": f"Bearer {self.api_key}"})
-            res.raise_for_status()
+            if res.is_error:
+                # The provider's own explanation (wrong model name, bad key, quota) is what is needed
+                # to fix a deployment; it never contains our key.
+                detail = " ".join(res.text.split())[:200]
+                raise LLMError(f"HTTP {res.status_code} from {self.base_url} for model '{self.model}': {detail}")
             message = res.json()["choices"][0]["message"]
+        except LLMError:
+            self._record_failure()
+            raise
         except (httpx.HTTPError, asyncio.TimeoutError, KeyError, IndexError, ValueError, TypeError) as exc:
             self._record_failure()
             raise LLMError(f"{type(exc).__name__}: {exc}") from exc
