@@ -24,10 +24,12 @@ class LLMError(Exception):
 
 class LLM:
     def __init__(self, base_url, api_key, model, timeout_s, concurrency,
-                 breaker_failures=5, breaker_pause_s=30.0, clock=time.monotonic) -> None:
+                 breaker_failures=5, breaker_pause_s=30.0, clock=time.monotonic,
+                 reasoning_effort=None) -> None:
         self.base_url = base_url
         self.api_key = api_key
         self.model = model
+        self.reasoning_effort = reasoning_effort
         self.timeout_s = timeout_s
         self.breaker_failures = breaker_failures
         self.breaker_pause_s = breaker_pause_s
@@ -69,6 +71,8 @@ class LLM:
             raise LLMError("circuit open after repeated failures")
         body = {"model": self.model, "messages": messages, "max_tokens": max_tokens,
                 "temperature": temperature}
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort   # for models that think before answering
         if tools:
             body["tools"] = tools
         try:
@@ -101,4 +105,5 @@ class LLM:
 
 
 llm = LLM(settings.llm_base_url, settings.llm_api_key, settings.llm_model,
-          settings.llm_timeout_s, settings.llm_concurrency)
+          settings.llm_timeout_s, settings.llm_concurrency,
+          reasoning_effort=settings.llm_reasoning_effort)

@@ -22,3 +22,19 @@ def test_a_refusal_carries_the_status_model_and_provider_message(fake_llm):
     text = str(err.value)
     assert "HTTP 404" in text and "no-such-model" in text and "simulated failure" in text
     assert "test-key" not in text
+
+
+def test_reasoning_effort_is_sent_only_when_configured(fake_llm):
+    from app.llm import llm as app_llm
+
+    async def call(effort):
+        probe = LLM(app_llm.base_url, "test-key", "m", 1, 1, reasoning_effort=effort)
+        try:
+            await probe.complete([{"role": "user", "content": "hi"}])
+        finally:
+            await probe.aclose()
+
+    asyncio.run(call(None))
+    assert "reasoning_effort" not in fake_llm.calls[-1]
+    asyncio.run(call("low"))
+    assert fake_llm.calls[-1]["reasoning_effort"] == "low"

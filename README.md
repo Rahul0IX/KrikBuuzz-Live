@@ -127,7 +127,7 @@ The React client (`client/src/useMatchFeed.js`) keeps its last `seq`, reconnects
 
 ## Language model features
 
-Per-ball commentary, "Ask the match" and the second layer of chat moderation use a language model through any OpenAI-compatible chat completions API. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` (see `.env.example`); the key lives only in your environment. Without a key everything still works: commentary falls back to templates, chat uses the blocklist only, and "Ask the match" answers 503.
+Per-ball commentary, "Ask the match" and the second layer of chat moderation use a language model through any OpenAI-compatible chat completions API. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` (see `.env.example`); the key lives only in your environment. `LLM_REASONING_EFFORT` (optional, for example `low`) is passed through for models that think before answering. Without a key everything still works: commentary falls back to templates, chat uses the blocklist only, and "Ask the match" answers 503.
 
 **Keeping the model off the critical path** (`app/llm.py`). Every call has a timeout (`LLM_TIMEOUT_S`), calls in flight are capped (`LLM_CONCURRENCY`), and after five failures in a row a circuit breaker stops calling for 30 seconds so callers go straight to their fallback instead of each waiting out a timeout.
 

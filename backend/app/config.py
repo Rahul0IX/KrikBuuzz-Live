@@ -54,6 +54,7 @@ class Settings:
     llm_base_url: str
     llm_api_key: str | None
     llm_model: str
+    llm_reasoning_effort: str | None
     llm_timeout_s: int
     llm_concurrency: int
     redis_url: str | None
@@ -78,6 +79,7 @@ def load_settings() -> Settings:
         llm_base_url=(os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
         llm_api_key=os.environ.get("LLM_API_KEY") or None,
         llm_model=os.environ.get("LLM_MODEL") or "gpt-4o-mini",
+        llm_reasoning_effort=os.environ.get("LLM_REASONING_EFFORT") or None,
         llm_timeout_s=_int("LLM_TIMEOUT_S", 8),
         llm_concurrency=_int("LLM_CONCURRENCY", 4),
         redis_url=os.environ.get("REDIS_URL") or None,
