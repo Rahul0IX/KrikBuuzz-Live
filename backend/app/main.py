@@ -21,6 +21,7 @@ from .llm import llm
 from .relay import Relay
 from .matches import router as matches_router
 from .predictions import router as predictions_router
+from .security import SecurityHeaders
 from .static import find_client_dir, mount_client
 from .summary import router as summary_router
 
@@ -85,6 +86,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(SecurityHeaders)
 
 
 @app.get("/api/health")

@@ -66,7 +66,7 @@ Seeded on every start from the `ADMIN_*` and `FAN_*` variables in `.env.example`
 
 ## Signing up
 
-Registration is open to anyone. On the site choose **New here? Create an account** under the login form, then press **Sign up**, enter a name, an email and a password (8 to 72 characters), and you are signed in straight away. The same works over the API: `POST /api/auth/signup {email, password, name}` returns `{token, user}`. An email can be registered once (a second attempt gets 409), emails are stored lowercased, passwords are hashed with bcrypt, and repeated failed logins are throttled. There is no email confirmation step.
+Registration is open to anyone. On the site choose **New here? Create an account** under the login form, then press **Sign up**, enter a name, an email and a password (8 to 72 characters), and you are signed in straight away. The same works over the API: `POST /api/auth/signup {email, password, name}` returns `{token, user}`. An email can be registered once (a second attempt gets 409), emails are stored lowercased, passwords are hashed with bcrypt, and repeated failed logins are throttled. Sign-ups are limited per client address (`SIGNUP_PER_10MIN`, default 100, answered with 429 and `Retry-After`), so one address cannot create accounts in bulk while a shared address such as a classroom still works. There is no email confirmation step.
 
 Everyone who signs up is a `fan`: they can predict, chat and ask questions. The role is never read from the request, so nobody can sign up as an admin. Admin accounts exist only through the `ADMIN_*` settings on the server, and only an admin can use `POST /api/matches/:id/simulate`.
 
@@ -176,6 +176,10 @@ Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each insta
 - Not shared between instances: the chat and "Ask the match" rate limiters and the short-lived leaderboard and chat caches. A fan who alternates between instances could send more than 5 chat messages per 10 s overall. Moving the limiter into Redis is the fix.
 
 Checked with two real server processes: a ball on instance A reaches a fan on instance B well within a second, both instances bowling at once give the same ordered sequence on both, and an instance with no Redis catches up through the database. A load test of 25 fans on each instance (5 on each dropped and reconnected) gave 25 of 25 complete on both, with no gaps or duplicates.
+
+## Browser security headers
+
+Every HTTP response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy` and a content security policy that allows only this site's own scripts, styles and connections (`frame-ancestors 'none'`, so the page cannot be framed). HSTS is added on HTTPS requests. The API docs at `/docs` are left out of the content policy because they load their viewer from a CDN. The headers come from one small middleware (`app/security.py`); the page was checked in a real browser under the policy with no console errors.
 
 ## Accessibility
 

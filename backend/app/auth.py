@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from .config import settings
 from .db import fetch_one
+from .ratelimit import SlidingWindowLimiter
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 MAX_PASSWORD_BYTES = 72  # bcrypt ignores everything past this
@@ -163,8 +164,17 @@ class LoginIn(BaseModel):
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+# Sign-ups per client address. Generous on purpose (a class or a test run shares one address),
+# but a script that makes thousands of accounts is stopped. Kept per process, like the other limiters.
+signup_limiter = SlidingWindowLimiter(settings.signup_per_10min, 600.0)
+
+
 @router.post("/signup", status_code=201)
-async def signup(body: SignupIn):
+async def signup(body: SignupIn, request: Request):
+    wait = signup_limiter.hit(request.client.host if request.client else "unknown")
+    if wait:
+        raise HTTPException(429, "Too many sign-ups from this address. Try again later.",
+                            headers={"Retry-After": str(int(wait) + 1)})
     email = body.email.strip().lower()
     name = body.name.strip()
     if not EMAIL_RE.match(email) or len(email) > 254:
