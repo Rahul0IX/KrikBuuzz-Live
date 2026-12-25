@@ -4,7 +4,7 @@ A real-time cricket match centre: live scoreboard, ball-by-ball feed, over predi
 
 An always-live demo match (id `demo`) is a T20: 20 overs an innings, at most 4 overs per bowler, a chase in the second innings, then a new game starts. A built-in ball simulator drives it, so there is always something happening. The length is the `DEMO_OVERS` setting (default 20).
 
-**Live link:** _not deployed yet, add the URL here once it is hosted (see "Run it as one service")._
+**Live link:** https://krikbuuzz-live.onrender.com (note the double "u"). It runs on a free hosting tier that sleeps when idle, so the first visit after a quiet period can take about a minute to wake; reload once if the page shows a loading screen. The demo match carries on from where it was.
 
 **Stack:** React (Vite) client, Python FastAPI backend, PostgreSQL, optional Redis. How it fits together, the data model, the trade-offs and what breaks first at 100,000 fans are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -77,7 +77,7 @@ Everyone who signs up is a `fan`: they can predict, chat and ask questions. The 
 | `demo`     | Always live. One ball every `SIM_TICK_MS` (2.5 s), loops forever.     |
 | `practice` | Silent until an admin calls `POST /api/matches/practice/simulate`.    |
 
-Overs are numbered like cricket ball notation: ball `3.2` is the second legal ball of over index 3 (the fourth over), and `over` in the API is that 0-based index. Wides and no-balls are stored and score runs, but they are not legal balls and do not advance the over.
+Over numbering, in one place: **the API counts overs from 0, text for people counts from 1.** Ball `3.2` is the second legal ball of over index 3, which fans see as "over 4". So the `over` field in balls, the `over` in a prediction body and in `settled` messages are 0-based (a T20 innings has `over` 0 to 19), while the page ("Predict the over", the innings summary's "over 8") and the answers from "Ask the match" (`get_over_summary`) say 1 to 20. Wides and no-balls are stored and score runs, but they are not legal balls and do not advance the over.
 
 ## API
 
