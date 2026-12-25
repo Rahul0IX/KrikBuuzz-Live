@@ -87,23 +87,38 @@ def to_ball_json(match_id: str, r: dict) -> dict:
 
 def _seed_matches() -> list[dict]:
     return [
-        {"id": "demo", "title": "Jaipur Jaguars v Pune Panthers (live demo)",
+        {"id": "demo", "title": "Jaipur Jaguars v Pune Panthers (T20, live demo)",
          "overs": settings.demo_overs, "auto_sim": True},
         {"id": "practice", "title": "Practice match (admin driven)", "overs": 5, "auto_sim": False},
     ]
 
 
 async def seed_matches() -> None:
-    """Create the demo matches if missing; keep their config in sync otherwise."""
+    """Create the demo matches if missing; keep their config in sync otherwise.
+
+    If a match's length changed (for example the demo went from 10 to 20 overs), the game in
+    progress cannot continue under the new rules, so a fresh game starts. Earlier balls and their
+    seq numbers are kept; only the next game is new."""
     for m in _seed_matches():
-        await execute(
-            """INSERT INTO matches (id, title, team_a, team_b, overs, auto_sim, sim_state)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
-               ON CONFLICT (id) DO UPDATE
-                 SET title = EXCLUDED.title, overs = EXCLUDED.overs, auto_sim = EXCLUDED.auto_sim""",
-            (m["id"], m["title"], TEAMS["A"]["name"], TEAMS["B"]["name"], m["overs"],
-             m["auto_sim"], Json(new_game_state(1))),
-        )
+        async with transaction() as conn:
+            cur = await conn.execute(
+                "SELECT overs, current_game, last_seq FROM matches WHERE id = %s FOR UPDATE", (m["id"],))
+            old = await cur.fetchone()
+            if old is None:
+                await conn.execute(
+                    """INSERT INTO matches (id, title, team_a, team_b, overs, auto_sim, sim_state)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                    (m["id"], m["title"], TEAMS["A"]["name"], TEAMS["B"]["name"], m["overs"],
+                     m["auto_sim"], Json(new_game_state(1))))
+                continue
+            await conn.execute(
+                "UPDATE matches SET title = %s, overs = %s, auto_sim = %s WHERE id = %s",
+                (m["title"], m["overs"], m["auto_sim"], m["id"]))
+            if old["overs"] != m["overs"] and old["last_seq"] > 0:
+                game = old["current_game"] + 1
+                await conn.execute(
+                    "UPDATE matches SET sim_state = %s, current_game = %s WHERE id = %s",
+                    (Json(new_game_state(game)), game, m["id"]))
 
 
 async def append_balls(match_id: str, count: int = 1, rng=random.random, due_every_ms: int | None = None):

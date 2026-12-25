@@ -169,10 +169,10 @@ def second_instance(base_url, _redis_server):
     The in-process app is instance A; this is instance B."""
     started = []
 
-    def start(redis: bool = True) -> str:
+    def start(redis: bool = True, extra_env: dict | None = None) -> str:
         port = _free_port()
         env = dict(os.environ, AUTO_SIM="false", CATCH_UP_S="0.5", LLM_API_KEY="",
-                   REDIS_URL=os.environ.get("REDIS_URL", "") if redis else "")
+                   REDIS_URL=os.environ.get("REDIS_URL", "") if redis else "", **(extra_env or {}))
         proc = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port),
              "--log-level", "warning"],

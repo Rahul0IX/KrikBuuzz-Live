@@ -2,7 +2,7 @@
 
 A real-time cricket match centre: live scoreboard, ball-by-ball feed, over predictions, fan chat and per-ball commentary.
 
-An always-live demo match (id `demo`) is driven by a built-in ball simulator, so there is always something happening.
+An always-live demo match (id `demo`) is a T20: 20 overs an innings, at most 4 overs per bowler, a chase in the second innings, then a new game starts. A built-in ball simulator drives it, so there is always something happening. The length is the `DEMO_OVERS` setting (default 20).
 
 **Live link:** _not deployed yet, add the URL here once it is hosted (see "Run it as one service")._
 
@@ -53,7 +53,7 @@ docker compose up --build   # Postgres, Redis, two API instances behind nginx
 
 `docker-compose.yml` runs two API instances against one Postgres and one Redis, with nginx passing WebSocket upgrades through and spreading fans across both. To run a single container, build the image and give it `DATABASE_URL`, `JWT_SECRET` and optionally `REDIS_URL`, `LLM_*`; it listens on `$PORT` (default 8000) and `/api/health` is its health check.
 
-Deploying to a host: use any platform that runs a Docker image and offers Postgres (Render, Railway, Fly.io and similar). Set the environment variables from `.env.example` in its dashboard (never commit them), point `DATABASE_URL` at the managed database, and the service migrates and seeds itself on start. Add `REDIS_URL` if you run more than one instance. I could not run Docker in the build sandbox, so the image build and the compose file are untested here; the container layout was checked by running the server from exactly the files the image copies.
+Deploying to a host: use any platform that runs a Docker image and offers Postgres (Render, Railway, Fly.io and similar). Set the environment variables from `.env.example` in its dashboard (never commit them), point `DATABASE_URL` at the managed database, and the service migrates and seeds itself on start. Add `REDIS_URL` if you run more than one instance. The Dockerfile builds and runs on Render (single instance). The compose file with two instances and nginx was not run in the development sandbox, which has no Docker; the same two-instance behaviour is covered by the Redis relay tests and a two-process load test.
 
 ## Test logins
 
@@ -64,7 +64,11 @@ Seeded on every start from the `ADMIN_*` and `FAN_*` variables in `.env.example`
 | admin | admin@krikbuzz.test | Admin#12345 |
 | fan   | fan@krikbuzz.test   | Fan#12345   |
 
-Anyone who signs up through the API is a `fan`. The role is never read from the request.
+## Signing up
+
+Registration is open to anyone. On the site choose **New here? Create an account** under the login form, then press **Sign up**, enter a name, an email and a password (8 to 72 characters), and you are signed in straight away. The same works over the API: `POST /api/auth/signup {email, password, name}` returns `{token, user}`. An email can be registered once (a second attempt gets 409), emails are stored lowercased, passwords are hashed with bcrypt, and repeated failed logins are throttled. There is no email confirmation step.
+
+Everyone who signs up is a `fan`: they can predict, chat and ask questions. The role is never read from the request, so nobody can sign up as an admin. Admin accounts exist only through the `ADMIN_*` settings on the server, and only an admin can use `POST /api/matches/:id/simulate`.
 
 ## Matches
 
