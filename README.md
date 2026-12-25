@@ -95,7 +95,7 @@ Over numbering, in one place: **the API counts overs from 0, text for people cou
 | GET  | `/api/matches/:id/leaderboard?limit=` | none | ranked fans; with a Bearer token it also returns your own line as `me` |
 | POST | `/api/matches/:id/chat` | Bearer | `{text}`; 429 over the rate limit, 422 if moderation refuses it |
 | GET  | `/api/matches/:id/chat?since=<id>` | none | chat messages after `id` (or the latest ones), oldest first |
-| POST | `/api/matches/:id/ask` | Bearer | `{question}` returns `{answer, sources}`; 6 per minute per fan; 503 if the model is unavailable |
+| POST | `/api/matches/:id/ask` | Bearer | `{question}` returns `{answer, sources}` (plus `mode: "rules"` when no model answered); 6 per minute per fan |
 | POST | `/api/matches/:id/simulate` | Bearer, admin | `{balls?: 1..60}` bowls that many deliveries now |
 
 Reading the scoreboard, leaderboard and chat needs no login. Anything that writes (predictions, chat) needs a Bearer token. Errors are JSON: `{ "error": "..." }`.
@@ -131,7 +131,7 @@ The React client (`client/src/useMatchFeed.js`) keeps its last `seq`, reconnects
 
 ## Language model features
 
-Per-ball commentary, "Ask the match" and the second layer of chat moderation use a language model through any OpenAI-compatible chat completions API. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` (see `.env.example`); the key lives only in your environment. `LLM_REASONING_EFFORT` (optional, for example `low`) is passed through for models that think before answering. Without a key everything still works: commentary falls back to templates, chat uses the blocklist only, and "Ask the match" answers 503.
+Per-ball commentary, "Ask the match" and the second layer of chat moderation use a language model through any OpenAI-compatible chat completions API. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` (see `.env.example`); the key lives only in your environment. `LLM_REASONING_EFFORT` (optional, for example `low`) is passed through for models that think before answering. Without a key everything still works: commentary falls back to templates, chat uses the blocklist only, and "Ask the match" answers the common questions from fixed patterns (see below).
 
 **Small quotas.** Free model tiers can allow only a handful of requests a minute and a few dozen a day, far fewer than one per ball. When the provider answers 429 the app stops calling it at once and waits (twice the breaker pause, or longer if the provider asks). Two optional settings stretch a small quota: `COMMENTARY_PER_MIN` caps commentary calls per minute (the rest get template lines), and `LLM_ONLY_WHEN_WATCHED` (on by default) uses the model for commentary and innings summaries only while a fan has the match open on that instance. With nobody watching, balls get the template line and the summary is written the first time someone asks for it. Chat moderation and "Ask the match" are triggered by fans, so they only spend requests when a fan acts. Pick a model whose limits fit; the status the provider returns is logged in full.
 
@@ -152,6 +152,8 @@ Per-ball commentary, "Ask the match" and the second layer of chat moderation use
 | `get_recent_balls` | the latest deliveries |
 
 An answer is accepted only if it follows a tool call, and every number and mid-sentence name in it must appear in the tool results or the question. If it does not, the model is told what was wrong and gets one rewrite; after that the fan gets "I can't answer that from this match's data." The worst case is a refusal, never an unchecked answer. Bad tool names or arguments are returned to the model as errors and nothing is run. The response includes `sources`, the tools that were used. A whole request is capped at 15 seconds.
+
+**Without a model** (`app/ask_rules.py`). If no model is configured, or it errors, is over quota or is too slow, the question is matched against a short list of patterns (score, run rate or required rate, top scorers, wickets, bowling figures, "over N", the latest balls, with "first innings" or "chase" to pick an innings) and answered from the same seven tools with a fixed sentence for each, for example "Jaipur Jaguars 15/1 after 1.3 overs (run rate 10.0)." Every figure is copied from a tool result and the sentence goes through the same grounding check. The response carries `"mode": "rules"`. Forecasts ("who will win?"), general cricket questions and anything else the patterns do not cover get a plain "I can't answer that right now" line that lists what can be asked; there is no guess. Login and the 6-per-minute limit still apply.
 
 What the checks do not do: they confirm an answer brings no number or name that the data lacks, not that every sentence is true, and a name at the very start of a sentence is not checked. The tools return exact, precomputed figures (strike rate, economy) so the model has no reason to do arithmetic.
 

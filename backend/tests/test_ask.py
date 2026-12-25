@@ -90,16 +90,20 @@ def test_questions_are_rate_limited_per_fan(client, make_fan, known_match, fake_
     assert ask(client, other, known_match, "me too").status_code == 200
 
 
-def test_unavailable_without_a_model(client, make_fan, known_match, fake_llm, monkeypatch):
+def test_without_a_model_the_fixed_patterns_answer(client, make_fan, known_match, fake_llm, monkeypatch):
     monkeypatch.setattr(llm, "api_key", None)
     r = ask(client, make_fan(), known_match, "who is top scorer?")
-    assert r.status_code == 503 and "not available" in r.json()["error"]
+    assert r.status_code == 200 and r.json()["mode"] == "rules" and "R. Verma" in r.json()["answer"]
+    assert fake_llm.calls == []
 
 
-def test_a_model_failure_is_a_503_not_a_made_up_answer(client, make_fan, known_match, fake_llm):
+def test_a_model_failure_falls_back_to_the_patterns_not_to_a_made_up_answer(client, make_fan, known_match, fake_llm):
     fake_llm.status = 500
-    r = ask(client, make_fan(), known_match, "who is top scorer?")
-    assert r.status_code == 503 and "answer" not in r.json()
+    token = make_fan()
+    r = ask(client, token, known_match, "who is top scorer?")
+    assert r.status_code == 200 and r.json()["mode"] == "rules" and "R. Verma" in r.json()["answer"]
+    r = ask(client, token, known_match, "tell me a joke")           # not covered: honest, not invented
+    assert r.status_code == 200 and "can't answer" in r.json()["answer"]
 
 
 def test_the_model_is_offered_only_the_fixed_tools(client, make_fan, known_match, fake_llm):
@@ -243,4 +247,4 @@ def test_a_slow_model_cannot_keep_a_fan_waiting_forever(client, make_fan, known_
     fake_llm.delay = 0.6
     fake_llm.responder = script(tool_call("get_scoreboard", {}), say(REFUSAL))
     r = ask(client, make_fan(), known_match, "score?")
-    assert r.status_code == 503
+    assert r.status_code == 200 and r.json()["mode"] == "rules"     # the patterns still answer

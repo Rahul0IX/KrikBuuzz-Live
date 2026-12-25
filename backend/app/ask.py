@@ -6,7 +6,9 @@ How an answer is kept honest:
   3. Every number in the answer must appear in the tool results (or in the question), and every
      mid-sentence proper noun must too (grounding.py). If it does not, the model gets one chance to
      rewrite; after that the fan gets the refusal, never an unchecked answer.
-So the worst case is "I can't answer that", not an invented statistic."""
+So the worst case is "I can't answer that", not an invented statistic.
+Without a model (not configured, down, out of quota, too slow) ask_rules.py answers the common questions
+from the same tools with fixed sentences, so the feature degrades instead of failing."""
 import asyncio
 import json
 import logging
@@ -14,7 +16,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from . import grounding
+from . import ask_rules, grounding
 from .auth import current_user
 from .db import fetch_one
 from .llm import LLMError, llm
@@ -107,11 +109,12 @@ async def ask(match_id: str, body: AskIn, user: dict = Depends(current_user)):
         raise HTTPException(429, f"Too many questions: at most {RATE_LIMIT} per minute",
                             headers={"Retry-After": str(max(1, int(wait + 0.999)))})
     if not llm.enabled:
-        raise HTTPException(503, "Ask the match is not available: no language model is configured")
+        return await ask_rules.answer(match_id, question)
     try:
         async with asyncio.timeout(DEADLINE_S):
             result = await _answer(match_id, question)
     except (LLMError, asyncio.TimeoutError) as exc:
-        log.warning("ask failed: %s", exc)
-        raise HTTPException(503, "Ask the match is unavailable right now. Try again in a moment.") from None
+        # The model is down, over quota or slow: the fixed patterns can still answer the common questions.
+        log.warning("ask: model unavailable (%s); answering from the fixed patterns", exc)
+        return await ask_rules.answer(match_id, question)
     return result
