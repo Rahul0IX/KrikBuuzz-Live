@@ -16,14 +16,32 @@ log = logging.getLogger("krikbuzz.moderation")
 BLOCKED_WORDS = {
     # English
     "fuck", "fucker", "fucking", "motherfucker", "shit", "bitch", "bastard", "asshole", "cunt",
-    "dick", "dickhead", "slut", "whore", "wanker", "bullshit",
+    "dick", "dickhead", "slut", "whore", "wanker", "bullshit", "shitty", "shite", "shithead", "dipshit",
+    "fuk", "fck", "fcuk", "fvck", "phuck", "fukin", "fuking", "twat", "prick", "pussy", "jackass",
+    "dumbass", "douchebag", "scumbag", "asshat",
+    # strong insults that are almost never meant kindly
+    "idiot", "moron", "imbecile",
+    # slurs and sexual violence
+    "nigger", "nigga", "niga", "faggot", "fag", "retard", "retarded", "tranny", "paki", "chink",
+    "spic", "kike", "rape", "raped", "rapist",
     # Hindi, in Latin script
     "madarchod", "behenchod", "bhenchod", "chutiya", "chutiye", "gandu", "bhosdike", "harami",
     "randi", "lauda", "kutta", "kamina",
     # abbreviations
     "kys", "stfu", "wtf",
 }
-BLOCKED_PHRASES = ("kill yourself", "go die", "hope you die")
+BLOCKED_PHRASES = ("kill yourself", "go die", "hope you die", "hope u die", "hope he dies", "hope she dies",
+                   "drop dead", "die in a fire", "you should die", "u should die", "go back to your country",
+                   "go back to ur country")
+# Second person plus a milder insult ("you are pathetic"), and threats. Both run on the normalised
+# words, so apostrophes and disguises are already gone: "i'll" arrives as "i ll".
+_DIRECTED = re.compile(
+    r"\b(?:you|u|ur|your)\b (?:(?:are|re|r|such|a|an|total|complete|absolute|so|the|biggest) )*"
+    r"(?:stupid|dumb|useless|pathetic|loser|clown|fool|trash|garbage|ugly|fat|joke|donkey|waste|worthless)\b")
+_THREAT = re.compile(
+    r"\b(?:kill|murder|shoot|stab|hurt|rape|beat up) (?:you|u|yourself|urself|ur family|your family)\b"
+    r"|\bi (?:\w+ ){0,3}(?:kill|murder|shoot|stab|hurt|beat up|rape) (?:you|u|him|her|them)\b"
+    r"|\b(?:you|u) (?:will|ll|re|are) (?:die|dead)\b")
 
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 _INVISIBLE = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
@@ -48,7 +66,8 @@ def _join_spelled_out(tokens: list[str]) -> list[str]:
             run.append(token)
             continue
         if len(run) >= 3:
-            out.append("".join(run))
+            run = run[:40]
+            out.extend("".join(run[i:j]) for i in range(len(run)) for j in range(i + 3, len(run) + 1))
         run = []
     return out
 
@@ -59,16 +78,21 @@ def _variants(token: str) -> set[str]:
 
 
 def check(text: str) -> str | None:
-    """'profanity', 'link' or 'spam' when the text must be refused, else None."""
+    """'profanity', 'threat', 'abuse', 'link' or 'spam' when the text must be refused, else None."""
     if _LINK.search(text):
         return "link"
     tokens = _tokens(text)
     for token in tokens + _join_spelled_out(tokens):
-        if _variants(token) & BLOCKED_WORDS:
+        variants = _variants(token)
+        if variants & BLOCKED_WORDS or any(v.startswith(("fuck", "motherfuck")) for v in variants):
             return "profanity"
     spaced = " " + " ".join(t.translate(_LEET) for t in tokens) + " "
     if any(f" {phrase} " in spaced for phrase in BLOCKED_PHRASES):
         return "profanity"
+    if _THREAT.search(spaced):
+        return "threat"
+    if _DIRECTED.search(spaced):
+        return "abuse"
     letters = re.sub(r"\s", "", text)
     if len(letters) >= 12 and len(set(letters)) <= 2:
         return "spam"  # "aaaaaaaaaaaa", "!!!!!!!!!!!!!"
