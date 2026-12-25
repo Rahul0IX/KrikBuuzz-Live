@@ -85,7 +85,7 @@ export function useMatchFeed(matchId) {
           setStatus('live');
         } else if (msg.type === 'commentary') {
           // The line for a ball that is already on screen (balls from a replay carry theirs).
-          setBalls((prev) => prev.map((b) => (b.seq === msg.seq ? { ...b, commentary: msg.text } : b)));
+          setBalls((prev) => prev.map((b) => (b.seq === msg.seq ? { ...b, commentary: msg.text, commentarySource: msg.source } : b)));
         } else if (msg.type === 'innings_summary') {
           setSummaries((prev) => mergeSummaries(prev, [msg]));
         } else if (msg.type === 'leaderboard') {

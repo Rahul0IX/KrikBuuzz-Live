@@ -102,9 +102,16 @@ function Feed({ balls, status }) {
             <span className="over">{b.label}</span>
             <span className="runs" aria-hidden="true">{badge(b)}</span>
             <span className="text">
-              <strong>{describe(b)}</strong>
-              <span className="muted"> {b.bowler} to {b.batter}</span>
-              {b.commentary && <span className="comment">{b.commentary}</span>}
+              {b.commentary && b.commentarySource === 'template' ? (
+                // A plain line already says what happened and who bowled to whom, so it replaces the headline.
+                <strong>{b.commentary}</strong>
+              ) : (
+                <>
+                  <strong>{describe(b)}</strong>
+                  <span className="muted"> {b.bowler} to {b.batter}</span>
+                  {b.commentary && <span className="comment">{b.commentary}</span>}
+                </>
+              )}
             </span>
           </li>
         ))}

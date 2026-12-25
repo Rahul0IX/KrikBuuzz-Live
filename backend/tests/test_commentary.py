@@ -117,6 +117,9 @@ def test_a_line_is_written_in_the_background_stored_and_broadcast(
     assert line["text"].startswith(f"{ball['bowler']} to {ball['batter']}")
 
     assert stored(sql, m, ball["seq"]) == {"commentary": line["text"], "commentary_source": "llm"}
+    # A fan who reloads gets the same line and knows where it came from.
+    replay = client.get(f"/api/matches/{m}/balls?since=0").json()["balls"][0]
+    assert replay["commentary"] == line["text"] and replay["commentarySource"] == "llm"
     # What the model was given: the system rules, and JSON facts of this ball only.
     call = fake_llm.calls[-1]
     assert "Use only names and numbers that appear in the JSON" in call["messages"][0]["content"]
@@ -229,3 +232,14 @@ def test_model_budget_and_watching_limit_when_the_model_is_used():
         assert commentary.use_model_for(ball) is True and commentary.use_model_for(ball) is False
     finally:
         commentary.configure()
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("bowled", "is out, bowled by D. Iyer."),
+    ("run out", "is out, run out."),
+    ("stumped", "is out, stumped, off D. Iyer."),
+    ("caught", "is out, caught, off D. Iyer."),
+])
+def test_wicket_lines_only_credit_the_bowler_where_that_is_right(kind, expected):
+    facts = {"bowler": "D. Iyer", "batter": "G. Reddy", "wicket": True, "dismissed": "O. Malik", "wicketKind": kind}
+    assert expected in template_line(facts)

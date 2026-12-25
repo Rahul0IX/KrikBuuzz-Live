@@ -76,7 +76,9 @@ def template_line(facts: dict) -> str:
     who = f"{facts['bowler']} to {facts['batter']}"
     runs = facts.get("runsScored", 0)
     if facts.get("wicket"):
-        return f"WICKET! {facts['dismissed']} is out, {facts['wicketKind']}, bowled by {facts['bowler']}.{tail}"
+        kind, bowler = facts["wicketKind"], facts["bowler"]
+        how = {"bowled": f"bowled by {bowler}", "run out": "run out"}.get(kind, f"{kind}, off {bowler}")
+        return f"WICKET! {facts['dismissed']} is out, {how}.{tail}"
     kind = facts.get("extraType")
     if kind == "wide":
         return f"Wide from {facts['bowler']}.{tail}"

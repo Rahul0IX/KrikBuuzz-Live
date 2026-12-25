@@ -54,7 +54,7 @@ class Bus:
 bus = Bus()
 
 BALL_COLUMNS = """seq, game, innings, over, ball, legal, batter, bowler, runs_bat, extras,
-  extra_type, runs, wicket, wicket_kind, dismissed, innings_end, game_end, commentary, created_at"""
+  extra_type, runs, wicket, wicket_kind, dismissed, innings_end, game_end, commentary, commentary_source, created_at"""
 
 
 def to_ball_json(match_id: str, r: dict) -> dict:
@@ -81,6 +81,7 @@ def to_ball_json(match_id: str, r: dict) -> dict:
         "inningsEnd": r["innings_end"],
         "gameEnd": r["game_end"],
         "commentary": r["commentary"],
+        "commentarySource": r.get("commentary_source"),
         "ts": r["created_at"].isoformat(),
     }
 
