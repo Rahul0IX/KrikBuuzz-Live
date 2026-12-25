@@ -121,7 +121,7 @@ function Feed({ balls, status }) {
 }
 
 function Match({ session, authPanel }) {
-  const { balls, board, status, leaderboard, chat, addChat, summaries } = useMatchFeed(MATCH_ID);
+  const { balls, board, status, leaderboard, chat, addChat, removeChat, summaries } = useMatchFeed(MATCH_ID);
   const settled = leaderboard.settled;
   const settledKey = settled ? `${settled.game}-${settled.innings}-${settled.over}` : '';
   return (
@@ -136,7 +136,7 @@ function Match({ session, authPanel }) {
         <Predict matchId={MATCH_ID} session={session} balls={balls} board={board} settledKey={settledKey} />
         <Leaderboard leaderboard={leaderboard} me={session && session.user} />
         <Ask matchId={MATCH_ID} session={session} />
-        <Chat matchId={MATCH_ID} session={session} chat={chat} addChat={addChat} />
+        <Chat matchId={MATCH_ID} session={session} chat={chat} addChat={addChat} removeChat={removeChat} />
       </div>
     </div>
   );

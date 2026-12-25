@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { mergeChat } from './chatMerge.js';
 
 const KEEP = 40;            // balls kept on screen
-const KEEP_CHAT = 100;      // chat messages kept on screen
 const PING_MS = 15000;      // heartbeat so a dead connection is noticed
 const STALE_MS = 35000;     // no message at all for this long: drop and reconnect
 
@@ -91,7 +91,9 @@ export function useMatchFeed(matchId) {
         } else if (msg.type === 'leaderboard') {
           setLeaderboard({ top: msg.top, settled: msg.settled });
         } else if (msg.type === 'chat_history') {
-          setChat((prev) => mergeChat(prev, msg.messages));
+          setChat((prev) => mergeChat(prev, msg.messages, true));
+        } else if (msg.type === 'chat_removed') {
+          setChat((prev) => prev.filter((m) => m.id !== msg.id));
         } else if (msg.type === 'chat') {
           setChat((prev) => mergeChat(prev, [msg]));
         }
@@ -151,14 +153,9 @@ export function useMatchFeed(matchId) {
   // A message the fan just posted is shown at once; the copy that arrives over the socket is a duplicate.
   const addChat = useCallback((message) => setChat((prev) => mergeChat(prev, [message])), []);
 
-  return { balls, board, status, leaderboard, chat, addChat, summaries };
-}
+  const removeChat = useCallback((id) => setChat((prev) => prev.filter((m) => m.id !== id)), []);
 
-/** Merge chat messages by id, oldest first, keeping the newest KEEP_CHAT. */
-function mergeChat(existing, incoming) {
-  const byId = new Map(existing.map((m) => [m.id, m]));
-  for (const m of incoming) byId.set(m.id, m);
-  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-KEEP_CHAT);
+  return { balls, board, status, leaderboard, chat, addChat, removeChat, summaries };
 }
 
 /** Merge innings summaries by game and innings, keeping the newest four. */

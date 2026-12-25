@@ -93,7 +93,10 @@ Over numbering, in one place: **the API counts overs from 0, text for people cou
 | POST | `/api/matches/:id/predictions` | Bearer | `{innings: 1\|2, over, bucket: "0-5"\|"6-10"\|"11+"}`; 409 if you already predicted that over or it has started |
 | GET  | `/api/matches/:id/predictions` | Bearer | your predictions for the current game, and your total points |
 | GET  | `/api/matches/:id/leaderboard?limit=` | none | ranked fans; with a Bearer token it also returns your own line as `me` |
-| POST | `/api/matches/:id/chat` | Bearer | `{text}`; 429 over the rate limit, 422 if moderation refuses it |
+| POST | `/api/matches/:id/chat` | Bearer | `{text}`; 429 over the rate limit, 422 if moderation refuses it, 403 if you are muted |
+| DELETE | `/api/matches/:id/chat/:messageId` | Bearer, admin | removes a message for everyone; watchers get `{"type":"chat_removed","id":N}` |
+| POST | `/api/matches/:id/chat/mute` | Bearer, admin | `{userId, minutes}` (1 to 1440, default 10): the fan can read but not post until it ends; admins cannot be muted |
+| DELETE | `/api/matches/:id/chat/mute/:userId` | Bearer, admin | lifts a mute |
 | GET  | `/api/matches/:id/chat?since=<id>` | none | chat messages after `id` (or the latest ones), oldest first |
 | POST | `/api/matches/:id/ask` | Bearer | `{question}` returns `{answer, sources}` (plus `mode: "rules"` when no model answered); 6 per minute per fan |
 | POST | `/api/matches/:id/simulate` | Bearer, admin | `{balls?: 1..60}` bowls that many deliveries now |
@@ -108,7 +111,7 @@ Reading the scoreboard, leaderboard and chat needs no login. Anything that write
 - Server messages:
   - `{"type":"ball","seq":N,...}` for each delivery, and `{"type":"scoreboard",...}` after every ball.
   - `{"type":"leaderboard","top":[...],"settled":{...}}` whenever an over's predictions are scored (`settled` says which over and how many runs it made).
-  - `{"type":"chat",...}` for each new chat message.
+  - `{"type":"chat",...}` for each new chat message, and `{"type":"chat_removed","id":N}` when an admin deletes one.
   - `{"type":"commentary","seq":N,"text":...,"source":"llm"|"template"}` when the line for ball `N` is ready. It arrives after its ball; balls replayed later already carry their `commentary`.
   - `{"type":"pong","ts":...}` in answer to a ping.
   - After the replay, every connection gets a snapshot: the scoreboard, the current leaderboard (`settled` is null) and `{"type":"chat_history","messages":[...]}` with the last 30 messages. The client merges chat by `id`, so repeats are harmless.
@@ -127,7 +130,7 @@ The React client (`client/src/useMatchFeed.js`) keeps its last `seq`, reconnects
 
 **Leaderboard.** Running totals per fan live in a `scores` table, updated by the same statement that scores the over, so a read is an index scan of the top N, not an aggregate over every prediction. Equal points share a rank (1, 2, 2, 4). Totals are per match and carry across the demo's looping games. Reads go through a 2 s cache that is dropped as soon as an over is settled, and concurrent misses share one query.
 
-**Chat.** At most 5 messages per 10 seconds per fan (429 with `Retry-After`; refused and blocked attempts count too). Messages are at most 280 characters, trimmed and stripped of control and zero-width characters. Moderation has two layers. A blocklist runs first and is free: it sees through leetspeak, stretched letters and `f.u.c.k` / `f u c k`, and also refuses links and repeated-character or repeated-word spam. What it lets through is judged by the language model (insults without a listed word, threats, scams, personal information). The message goes to the model as data inside JSON with a warning that it is untrusted, the verdict must be exactly `allow` or `block`, and repeated messages are judged once. If the model is not configured, is slow (2 s limit), is tripped or answers oddly, the blocklist alone decides, so the chat never depends on the model. A refused message gets 422 and is not stored. The rate limiter is in memory per server process, so with several instances the effective limit is the limit times the number of instances.
+**Chat.** At most 5 messages per 10 seconds per fan (429 with `Retry-After`; refused and blocked attempts count too). Messages are at most 280 characters, trimmed and stripped of control and zero-width characters. Moderation has two layers. A blocklist runs first and is free: it sees through leetspeak, stretched letters and `f.u.c.k` / `f u c k`, and also refuses links and repeated-character or repeated-word spam. What it lets through is judged by the language model (insults without a listed word, threats, scams, personal information). The message goes to the model as data inside JSON with a warning that it is untrusted, the verdict must be exactly `allow` or `block`, and repeated messages are judged once. If the model is not configured, is slow (2 s limit), is tripped or answers oddly, the blocklist alone decides, so the chat never depends on the model. A refused message gets 422 and is not stored. **Moderator tools.** An admin sees Delete and Mute (10 minutes) buttons beside each message on the page. Deleting removes the stored message and tells every connected client (on every instance, through the same relay as chat) to drop it; a client that reconnects gets a history without it. A mute is a timestamp on the user, checked on every post, so it holds across instances and restarts and ends by itself. The rate limiter is in memory per server process, so with several instances the effective limit is the limit times the number of instances.
 
 ## Language model features
 

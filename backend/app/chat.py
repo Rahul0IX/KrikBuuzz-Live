@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from . import moderation
-from .auth import current_user
+from .auth import current_user, require_role
 from .cache import SingleFlightCache
 from .db import fetch_all, fetch_one
 from .ratelimit import SlidingWindowLimiter
@@ -67,6 +67,10 @@ async def post_message(match_id: str, body: ChatIn, response: Response, user: di
         retry = max(1, int(wait + 0.999))
         raise HTTPException(429, f"Slow down: at most {RATE_LIMIT} messages per {int(RATE_WINDOW_S)} seconds",
                             headers={"Retry-After": str(retry)})
+    muted = await fetch_one(
+        "SELECT chat_muted_until FROM users WHERE id = %s AND chat_muted_until > now()", (user["id"],))
+    if muted:
+        raise HTTPException(403, "You are muted in the chat for now. You can still read it.")
     text = clean(body.text)
     if not text:
         raise HTTPException(400, "Message cannot be empty")
@@ -100,3 +104,48 @@ async def read_messages(match_id: str, since: str = Query("0"), limit: int = Que
     rows = await fetch_all(f"{_SELECT} WHERE c.match_id = %s AND c.id > %s ORDER BY c.id LIMIT %s",
                            (match_id, int(since), limit))
     return {"messages": [message_json(r) for r in rows]}
+
+
+# ---- admin moderation -------------------------------------------------------------------------
+
+MAX_MUTE_MINUTES = 24 * 60
+
+
+@router.delete("/{match_id}/chat/{message_id}")
+async def delete_message(match_id: str, message_id: int, admin: dict = Depends(require_role("admin"))):
+    """Remove one message from the chat for everyone, now: stored copy gone, watchers told to drop it."""
+    row = await fetch_one("DELETE FROM chat_messages WHERE id = %s AND match_id = %s RETURNING id",
+                          (message_id, match_id))
+    if row is None:
+        raise HTTPException(404, "Message not found")
+    await bus.publish({"type": "chat_removed", "matchId": match_id, "id": message_id}, topic="chat")
+    return {"removed": message_id}
+
+
+class MuteIn(BaseModel):
+    userId: int
+    minutes: int = 10
+
+
+@router.post("/{match_id}/chat/mute")
+async def mute_user(match_id: str, body: MuteIn, admin: dict = Depends(require_role("admin"))):
+    """Stop a fan posting for a while (1 minute to 24 hours). They can still read. Admins cannot be muted."""
+    if not 1 <= body.minutes <= MAX_MUTE_MINUTES:
+        raise HTTPException(400, f"minutes must be from 1 to {MAX_MUTE_MINUTES}")
+    row = await fetch_one(
+        """UPDATE users SET chat_muted_until = now() + make_interval(mins => %s)
+            WHERE id = %s AND role = 'fan' RETURNING id, chat_muted_until""",
+        (body.minutes, body.userId))
+    if row is None:
+        if await fetch_one("SELECT 1 FROM users WHERE id = %s", (body.userId,)):
+            raise HTTPException(400, "Admins cannot be muted")
+        raise HTTPException(404, "User not found")
+    return {"userId": row["id"], "mutedUntil": row["chat_muted_until"].isoformat()}
+
+
+@router.delete("/{match_id}/chat/mute/{user_id}")
+async def unmute_user(match_id: str, user_id: int, admin: dict = Depends(require_role("admin"))):
+    row = await fetch_one("UPDATE users SET chat_muted_until = NULL WHERE id = %s RETURNING id", (user_id,))
+    if row is None:
+        raise HTTPException(404, "User not found")
+    return {"userId": user_id, "mutedUntil": None}

@@ -103,3 +103,6 @@ CREATE TABLE IF NOT EXISTS innings_summaries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (match_id, game, innings)
 );
+
+-- Chat moderation by an admin: a muted fan can read but not post until this time.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_muted_until TIMESTAMPTZ;

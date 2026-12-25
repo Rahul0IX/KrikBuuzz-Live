@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-export default function Chat({ matchId, session, chat, addChat }) {
+export default function Chat({ matchId, session, chat, addChat, removeChat }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -19,6 +19,28 @@ export default function Chat({ matchId, session, chat, addChat }) {
     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   }
 
+  const isAdmin = session?.user?.role === 'admin';
+  const [notice, setNotice] = useState('');
+
+  async function moderate(action, m) {
+    setError('');
+    setNotice('');
+    try {
+      if (action === 'delete') {
+        await api(`/matches/${matchId}/chat/${m.id}`, { token: session.token, method: 'DELETE' });
+        removeChat(m.id);
+        setNotice('Message removed.');
+      } else {
+        await api(`/matches/${matchId}/chat/mute`, {
+          token: session.token, method: 'POST', body: { userId: m.user.id, minutes: 10 },
+        });
+        setNotice(`${m.user.name} is muted for 10 minutes.`);
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function send(e) {
     e.preventDefault();
     const value = text.trim();
@@ -31,7 +53,8 @@ export default function Chat({ matchId, session, chat, addChat }) {
       stickToBottom.current = true;
       setText('');
     } catch (err) {
-      setError(err.status === 422 ? 'That message was blocked. Keep it friendly and link-free.' : err.message);
+      setError(err.status === 422 ? 'That message was blocked. Keep it friendly and link-free.'
+        : err.status === 403 ? 'You are muted in the chat for now. You can still read it.' : err.message);
     } finally {
       setBusy(false);
     }
@@ -47,6 +70,14 @@ export default function Chat({ matchId, session, chat, addChat }) {
           {chat.map((m) => (
             <li key={m.id}>
               <strong>{m.user.name}</strong> <span>{m.text}</span>
+              {isAdmin && m.user.id !== session.user.id && (
+                <span className="mod">
+                  <button type="button" className="link" onClick={() => moderate('delete', m)}
+                          aria-label={`Delete message from ${m.user.name}`}>Delete</button>
+                  <button type="button" className="link" onClick={() => moderate('mute', m)}
+                          aria-label={`Mute ${m.user.name} for 10 minutes`}>Mute</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -62,6 +93,7 @@ export default function Chat({ matchId, session, chat, addChat }) {
         <p className="muted">Log in to join the chat.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="muted small" role="status">{notice}</p>}
     </section>
   );
 }

@@ -78,6 +78,9 @@ button {
 }
 button:disabled, button[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 button.bucket.chosen[aria-disabled="true"] { opacity: 1; cursor: default; }
+/* Moderator actions next to a chat message (admins only). */
+.chat .mod { margin-left: 6px; white-space: nowrap; }
+.chat .mod button.link { font-size: 0.8rem; color: var(--muted); }
 button.link { background: none; color: var(--brand); padding: 4px; font-weight: 500; text-decoration: underline; }
 .error { color: var(--wicket); margin: 0; }
 :focus-visible { outline: 3px solid var(--six); outline-offset: 2px; }
