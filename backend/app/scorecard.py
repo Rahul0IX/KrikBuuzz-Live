@@ -41,8 +41,8 @@ def ball_token(b: dict) -> dict:
 
 
 def _how_out(kind: str | None, bowler: str) -> str:
-    return {"bowled": f"b {bowler}", "lbw": f"lbw b {bowler}", "caught": f"c b {bowler}",
-            "stumped": f"st b {bowler}", "run out": "run out"}.get(kind or "", kind or "out")
+    return {"bowled": f"b {bowler}", "lbw": f"lbw b {bowler}", "caught": f"caught, b {bowler}",
+            "stumped": f"stumped, b {bowler}", "run out": "run out"}.get(kind or "", kind or "out")
 
 
 def _innings_card(game: int, innings: int, balls: list[dict]) -> dict:

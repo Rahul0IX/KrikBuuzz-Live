@@ -6,6 +6,8 @@ import {
 
 const label = (tool) => tool.replace(/^get_/, '').replaceAll('_', ' ');
 
+const SUGGESTIONS = ['Who is the top scorer?', 'What is the run rate?', 'How many wickets have fallen?', 'Who is bowling best?'];
+
 export default function Ask({ matchId, session }) {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -79,6 +81,11 @@ export default function Ask({ matchId, session }) {
       <div className="card-head"><h2 id="ask-title">Ask the match</h2></div>
       <p className="muted small">Answers come only from this match's scorecard and ball data.</p>
       {session ? (<>
+        <div className="chips-row" role="group" aria-label="Quick questions">
+          {SUGGESTIONS.map((q) => (
+            <button key={q} type="button" className="suggest" disabled={busy} onClick={() => ask(q)}>{q}</button>
+          ))}
+        </div>
         <form onSubmit={submit} className="ask-form">
           <label className="sr-only" htmlFor="ask-input">Your question</label>
           <input id="ask-input" value={question} maxLength={300} autoComplete="off"

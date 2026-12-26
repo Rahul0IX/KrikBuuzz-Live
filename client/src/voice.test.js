@@ -35,3 +35,16 @@ test('speaking replaces what is already being said, and does nothing without sup
   assert.deepEqual(calls, ['cancel', 'speak:Verma has 7 runs']);
   assert.doesNotThrow(() => speak('hi', {}));
 });
+
+test('the caller is told when speech ends or fails', () => {
+  let utterance;
+  const win = {
+    speechSynthesis: { cancel() {}, speak: (u) => { utterance = u; } },
+    SpeechSynthesisUtterance: function (text) { this.text = text; },
+  };
+  let ended = 0;
+  speak('hello', win, () => { ended += 1; });
+  utterance.onend();
+  utterance.onerror();
+  assert.equal(ended, 2);
+});

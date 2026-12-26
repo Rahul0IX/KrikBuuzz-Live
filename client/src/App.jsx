@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
 import { api, loadToken, saveToken } from './api.js';
 import Ask from './components/Ask.jsx';
+import Burst, { useBurst } from './components/Burst.jsx';
+import Crease from './components/Crease.jsx';
 import Notify from './components/Notify.jsx';
+import OversView from './components/OversView.jsx';
+import ScorecardView from './components/ScorecardView.jsx';
+import Tabs from './components/Tabs.jsx';
 import Chat from './components/Chat.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import Predict from './components/Predict.jsx';
+import { catchUpText, currentInnings } from './cricket.js';
+import { speak, speechSupported, stopSpeaking } from './voice.js';
 import { useMatchFeed } from './useMatchFeed.js';
+import { useScorecard } from './useScorecard.js';
 
 const MATCH_ID = 'demo';
 
@@ -33,31 +41,56 @@ function ConnectionBadge({ status }) {
   return <span className={`live ${status === 'live' ? '' : 'off'}`}>{label}</span>;
 }
 
-function Scoreboard({ board, status }) {
+function Scoreboard({ board, status, burst }) {
+  const active = board && board.innings.length ? board.innings[board.innings.length - 1] : null;
+  const earlier = board ? board.innings.slice(0, -1) : [];
+  const total = board ? board.oversPerInnings * 6 : 0;
+  const chasing = board && !board.result && board.runsNeeded != null;
+  const chasePct = chasing ? Math.min(100, Math.round(((board.target - board.runsNeeded) / board.target) * 100)) : 0;
+  const oversPct = active && total ? Math.min(100, Math.round((active.legalBalls / total) * 100)) : 0;
   return (
-    <section aria-labelledby="board-title" className="card board">
+    <section aria-labelledby="board-title" className={`card board ${burst ? `flash-${burst.kind}` : ''}`}>
       <div className="card-head">
         <h2 id="board-title">Scoreboard</h2>
         <ConnectionBadge status={status} />
       </div>
+      <Burst burst={burst} />
       {!board && status !== 'error' && <p className="muted">Loading the scoreboard&hellip;</p>}
       {status === 'error' && <p className="notice" role="alert">This match could not be found.</p>}
       {board && board.innings.length === 0 && <p className="muted">Waiting for the first ball.</p>}
-      {board && board.innings.map((inn) => (
+      {earlier.map((inn) => (
         <p className="line" key={inn.innings}>
           <span className="team">{inn.team}</span>
-          <span className="score">{inn.runs}/{inn.wickets}</span>
-          <span className="muted">
-            {inn.overs} ov{inn.complete ? ', innings over' : ''} &middot; RR {inn.runRate.toFixed(2)}
-          </span>
+          <span className="score small-score">{inn.runs}/{inn.wickets}</span>
+          <span className="muted">{inn.overs} ov &middot; RR {inn.runRate.toFixed(2)}</span>
         </p>
       ))}
+      {active && (
+        <div className="hero">
+          <p className="team">{active.team}{active.complete ? ' (innings over)' : ''}</p>
+          <p className="big-score" aria-label={`${active.runs} for ${active.wickets}, ${active.overs} overs`}>
+            <span key={active.runs} className="tick">{active.runs}</span>
+            <span aria-hidden="true">-</span>
+            <span key={`w${active.wickets}`} className="tick">{active.wickets}</span>
+            <span className="overs">({active.overs})</span>
+          </p>
+          <p className="chips">
+            <span className="chip">CRR <strong>{active.runRate.toFixed(2)}</strong></span>
+            {chasing && board.requiredRate != null && <span className="chip warn">RRR <strong>{board.requiredRate.toFixed(2)}</strong></span>}
+            {board.target != null && !board.result && <span className="chip">Target <strong>{board.target}</strong></span>}
+          </p>
+          {!active.complete && (
+            <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+                 aria-valuenow={chasing ? chasePct : oversPct}
+                 aria-label={chasing ? 'Runs scored towards the target' : 'Overs bowled in this innings'}>
+              <span style={{ width: `${chasing ? chasePct : oversPct}%` }} />
+            </div>
+          )}
+        </div>
+      )}
       {board && board.result && <p className="result">{board.result}</p>}
-      {board && !board.result && board.runsNeeded != null && (
-        <p className="need">
-          Need {board.runsNeeded} from {board.ballsRemaining} balls
-          {board.requiredRate != null ? ` (required rate ${board.requiredRate.toFixed(2)})` : ''}
-        </p>
+      {chasing && (
+        <p className="need">Need {board.runsNeeded} from {board.ballsRemaining} balls</p>
       )}
       {board && !board.result && board.target != null && board.runsNeeded == null && (
         <p className="need">Target {board.target}</p>
@@ -121,17 +154,64 @@ function Feed({ balls, status }) {
   );
 }
 
+function CatchUp({ board, card, balls }) {
+  const [text, setText] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  const canSpeak = speechSupported();
+  useEffect(() => () => stopSpeaking(), []);
+  function show() {
+    const recap = catchUpText(board, card, balls.slice(-6));
+    setText(recap);
+    if (canSpeak) { setSpeaking(true); speak(recap, undefined, () => setSpeaking(false)); }
+  }
+  function stop() { stopSpeaking(); setSpeaking(false); }
+  return (
+    <div className="catchup">
+      <button type="button" onClick={speaking ? stop : show} disabled={!board || !card}>
+        {speaking ? '■ Stop' : canSpeak ? '🔊 Catch me up' : 'Catch me up'}
+      </button>
+      {text && (
+        <p role="status" className="recap">
+          {text} <button type="button" className="link" onClick={() => { stop(); setText(''); }}>Dismiss</button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Match({ session, authPanel }) {
   const { balls, board, status, leaderboard, chat, addChat, removeChat, summaries } = useMatchFeed(MATCH_ID);
+  const { card, error: cardError, reload } = useScorecard(MATCH_ID, board ? board.seq : null);
+  const burst = useBurst(balls);
+  const [tab, setTab] = useState('live');
   const settled = leaderboard.settled;
   const settledKey = settled ? `${settled.game}-${settled.innings}-${settled.over}` : '';
+  const tabs = [{ id: 'live', label: 'Live' }, { id: 'scorecard', label: 'Scorecard' }, { id: 'overs', label: 'Overs' }];
+  const innings = currentInnings(card);
   return (
     <div className="layout">
       <div className="col">
-        <Scoreboard board={board} status={status} />
+        <Scoreboard board={board} status={status} burst={burst} />
         <Notify matchId={MATCH_ID} session={session} />
-        {board && <InningsSummary summaries={summaries} game={board.game} />}
-        <Feed balls={balls} status={status} />
+        <Tabs label="Match views" tabs={tabs} active={tab} onChange={setTab} idPrefix="mv" />
+        <div role="tabpanel" id="mv-panel-live" aria-labelledby="mv-tab-live" hidden={tab !== 'live'} className="panel">
+          <CatchUp board={board} card={card} balls={balls} />
+          <Crease innings={innings} />
+          {board && <InningsSummary summaries={summaries} game={board.game} />}
+          <Feed balls={balls} status={status} />
+        </div>
+        <div role="tabpanel" id="mv-panel-scorecard" aria-labelledby="mv-tab-scorecard" hidden={tab !== 'scorecard'} className="panel">
+          <section className="card" aria-labelledby="sc-title">
+            <h2 id="sc-title">Scorecard</h2>
+            <ScorecardView card={card} error={cardError} reload={reload} />
+          </section>
+        </div>
+        <div role="tabpanel" id="mv-panel-overs" aria-labelledby="mv-tab-overs" hidden={tab !== 'overs'} className="panel">
+          <section className="card" aria-labelledby="ov-title">
+            <h2 id="ov-title">Overs</h2>
+            <OversView card={card} oversPerInnings={board ? board.oversPerInnings : 20} error={cardError} reload={reload} />
+          </section>
+        </div>
       </div>
       <div className="col">
         {authPanel}

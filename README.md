@@ -183,6 +183,19 @@ Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each insta
 
 Checked with two real server processes: a ball on instance A reaches a fan on instance B well within a second, both instances bowling at once give the same ordered sequence on both, and an instance with no Redis catches up through the database. A load test of 25 fans on each instance (5 on each dropped and reconnected) gave 25 of 25 complete on both, with no gaps or duplicates.
 
+## The match page
+
+The page is built from the same live feed and one extra endpoint, `GET /api/matches/:id/scorecard`, which is recomputed from the stored balls (so it always agrees with the scoreboard) and cached per match until the next ball.
+
+- **Scoreboard.** A large score with run rate, required rate and target, and a progress bar: runs scored towards the target when chasing, otherwise overs bowled. When a four, a six or a wicket is bowled a banner pops up (announced to screen readers) and the card flashes or shakes. Balls already on screen when you open the page are not celebrated, and after a reconnect only the newest of the balls caught up on is. Nothing animates for people who have asked their system for reduced motion.
+- **Live tab.** "At the crease" (the two batters with an asterisk for who is on strike, the bowler's figures, the partnership) and the balls of the current over as coloured circles, then the ball-by-ball feed. "Catch me up" writes a short recap from the figures on screen and reads it aloud where the browser can.
+- **Scorecard tab.** Full batting and bowling cards for either innings, extras, total, who is yet to bat and the fall of wickets. A batter's row opens to show every ball they faced.
+- **Overs tab.** Runs per over as bars (a red bar has a wicket); pick one to see its balls and bowler, plus a progress line for each innings.
+- **Quick questions** under "Ask the match": one tap asks the common questions.
+- Tabs follow the keyboard pattern (arrow keys, Home and End), bars and rows are real buttons, and every view passes the automated accessibility check in light and dark on phone and desktop widths.
+
+Not included on purpose: a "win probability" bar. Any such number would be our own estimate, and this app only shows figures that come straight from the recorded balls.
+
 ## Voice "Ask the match"
 
 On browsers that have speech recognition (Chrome, Edge, Safari) the question box gets a microphone button. Press it, say the question, and it is asked as if typed; the heard text appears in the history so a mis-heard word is visible. "Read answers aloud" speaks each answer with the browser's own speech voice. It uses the browser's built-in speech features, so there is no extra key, service or server code, and the answer still comes from the same grounded `/ask` endpoint (or the fixed-pattern fallback). Firefox has no speech recognition, so there the microphone button and the read-aloud box are not shown and typing works as before. In Chrome the browser sends the recorded audio to its own speech service to turn it into text. The button is a keyboard-operable toggle (`aria-pressed`), listening is announced to screen readers, and a blocked microphone or silence gives a plain message.

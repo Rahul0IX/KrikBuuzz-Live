@@ -24,12 +24,13 @@ const ERRORS = {
 };
 export const voiceErrorMessage = (code) => ERRORS[code] || 'Voice input did not work. You can type the question instead.';
 
-/** Say `text` aloud, replacing anything still being said. */
-export function speak(text, win = globalThis.window) {
+/** Say `text` aloud, replacing anything still being said. `onEnd` runs when it finishes or fails. */
+export function speak(text, win = globalThis.window, onEnd) {
   if (!speechSupported(win)) return;
   win.speechSynthesis.cancel();
   const u = new win.SpeechSynthesisUtterance(text);
   u.lang = win.navigator?.language || 'en-IN';
+  if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
   win.speechSynthesis.speak(u);
 }
 

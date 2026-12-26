@@ -8,6 +8,12 @@
   --brand-ink: #ffffff;
   --six: #1d6fb8;
   --wicket: #b3261e;
+  --b-run-bg: #dbe9f7; --b-run-fg: #0d3b66;
+  --b-four-bg: #cdeedd; --b-four-fg: #0b4a2c;
+  --b-six-bg: #e2d9f7; --b-six-fg: #3b1f7a;
+  --b-wkt-bg: #b3261e; --b-wkt-fg: #ffffff;
+  --b-ext-bg: #fff0c2; --b-ext-fg: #5c4300;
+  --line-1: #0f6e56; --line-2: #1d6fb8;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -21,6 +27,12 @@
     --brand-ink: #06231a;
     --six: #6db3ee;
     --wicket: #ff8a80;
+    --b-run-bg: #1d3550; --b-run-fg: #cfe6ff;
+    --b-four-bg: #14452f; --b-four-fg: #c9f5dd;
+    --b-six-bg: #3a2a6b; --b-six-fg: #e3d9ff;
+    --b-wkt-bg: #a1261c; --b-wkt-fg: #ffffff;
+    --b-ext-bg: #4a3a0a; --b-ext-fg: #ffe9a6;
+    --line-1: #3cc29a; --line-2: #6db3ee;
   }
 }
 * { box-sizing: border-box; }
@@ -142,3 +154,113 @@ button.bucket.chosen { border-color: var(--brand); background: color-mix(in srgb
 
 .notify { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .notify p { margin: 0; flex: 1; min-width: 200px; }
+
+
+/* ---- scoreboard hero ---- */
+.board { position: relative; overflow: hidden; }
+.board .small-score { font-size: 1.1rem; }
+.hero .team { margin: 8px 0 0; font-weight: 600; }
+.big-score { margin: 0; display: flex; align-items: baseline; gap: 6px; font-size: 3rem; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.big-score .overs { font-size: 1.2rem; font-weight: 500; color: var(--muted); margin-left: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.chip { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; font-size: 0.9rem; }
+.chip.warn { border-color: var(--wicket); }
+.meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 8px; }
+.meter span { display: block; height: 100%; background: var(--brand); border-radius: 999px; transition: width 0.6s ease; }
+
+/* ---- celebrations ---- */
+.burst-slot { min-height: 0; }
+.burst {
+  margin: 8px 0; padding: 10px 14px; border-radius: 10px; font-weight: 800; font-size: 1.25rem; text-align: center;
+  letter-spacing: 0.02em;
+}
+.burst.four { background: var(--b-four-bg); color: var(--b-four-fg); }
+.burst.six { background: var(--b-six-bg); color: var(--b-six-fg); }
+.burst.wicket { background: var(--b-wkt-bg); color: var(--b-wkt-fg); }
+
+/* ---- tabs, pills, panels ---- */
+.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); }
+.tabs button {
+  background: none; color: var(--muted); border-radius: 8px 8px 0 0; padding: 10px 16px; min-height: 44px;
+  border-bottom: 3px solid transparent; margin-bottom: -2px; font-weight: 600;
+}
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--brand); }
+.panel { display: grid; gap: 16px; margin-top: 4px; }
+.panel[hidden] { display: none; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.pills button { background: var(--bg); color: var(--text); border: 2px solid var(--line); border-radius: 999px; padding: 6px 14px; }
+.pills button[aria-pressed="true"] { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, var(--card)); }
+
+/* ---- ball bubbles ---- */
+.bubbles { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.bubble {
+  display: inline-grid; place-items: center; min-width: 2.4rem; height: 2.4rem; padding: 0 6px; border-radius: 999px;
+  font-weight: 700; font-variant-numeric: tabular-nums; border: 2px solid var(--line); color: var(--text);
+}
+.bubble.run { background: var(--b-run-bg); color: var(--b-run-fg); border-color: transparent; }
+.bubble.four { background: var(--b-four-bg); color: var(--b-four-fg); border-color: transparent; }
+.bubble.six { background: var(--b-six-bg); color: var(--b-six-fg); border-color: transparent; }
+.bubble.wicket { background: var(--b-wkt-bg); color: var(--b-wkt-fg); border-color: transparent; }
+.bubble.wide, .bubble.noball, .bubble.bye, .bubble.legbye { background: var(--b-ext-bg); color: var(--b-ext-fg); border-color: transparent; }
+.this-over h3, .over-detail h4 { margin: 12px 0 0; font-size: 0.95rem; }
+
+/* ---- crease and scorecard tables ---- */
+.crease-table { margin-bottom: 10px; }
+.board-table th[scope="row"] { font-weight: 600; }
+.crease-table tr.on-strike th, .board-table tr.at-crease th { color: var(--brand); }
+.strike { color: var(--brand); font-weight: 800; }
+.partnership { margin: 4px 0 0; }
+.expand { background: none; color: inherit; padding: 2px 0; font-weight: 600; text-align: left; border-radius: 4px; }
+.how { display: block; }
+.shots-row td { padding-top: 0; }
+.totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 8px 0; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.card h3 { margin: 14px 0 6px; font-size: 0.95rem; }
+
+/* ---- overs view ---- */
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 4px; }
+.bar {
+  flex: 1; min-width: 0; height: 100%; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: end;
+  background: none; color: var(--text); padding: 0 1px; border-radius: 6px; font-size: 0.7rem;
+}
+.bar-fill { display: block; width: 100%; background: var(--line-2); border-radius: 4px 4px 0 0; min-height: 4px; }
+.bar.has-wicket .bar-fill { background: var(--wicket); }
+.bar[aria-pressed="true"] { outline: 2px solid var(--brand); outline-offset: 1px; }
+.bar-runs { color: var(--muted); }
+.bar-num { color: var(--muted); }
+.worm { width: 100%; max-height: 180px; }
+.worm .axis { stroke: var(--line); }
+.worm .line-1 polyline { stroke: var(--line-1); }
+.worm .line-2 polyline { stroke: var(--line-2); }
+.worm .wkt, .swatch.wkt { fill: var(--wicket); background: var(--wicket); }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 6px 0 0; font-size: 0.85rem; }
+.legend .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend .line-1 .swatch { background: var(--line-1); }
+.legend .line-2 .swatch { background: var(--line-2); }
+
+/* ---- catch me up, quick questions ---- */
+.catchup { display: grid; gap: 8px; }
+.recap { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 10%, var(--card)); border: 1px solid var(--line); }
+.chips-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+button.suggest { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-weight: 500; font-size: 0.9rem; }
+button.suggest:hover:not(:disabled) { border-color: var(--brand); }
+
+/* ---- motion (only when the person has not asked for less) ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .burst { animation: burst-in 2.6s ease-out both; }
+  @keyframes burst-in {
+    0% { opacity: 0; transform: scale(0.7); } 12% { opacity: 1; transform: scale(1.08); }
+    22% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; }
+  }
+  .board.flash-six, .board.flash-four, .board.flash-wicket { animation: card-flash 0.9s ease-out; }
+  @keyframes card-flash { 0% { box-shadow: 0 0 0 0 var(--brand); } 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 35%, transparent); } 100% { box-shadow: none; } }
+  .board.flash-wicket { animation-name: card-shake; }
+  @keyframes card-shake { 0%,100% { transform: none; } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+  .tick { display: inline-block; animation: tick 0.5s ease-out; }
+  @keyframes tick { from { transform: translateY(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
+  .bubble { animation: bubble-in 0.3s ease-out; }
+  @keyframes bubble-in { from { transform: scale(0.5); opacity: 0; } to { transform: none; opacity: 1; } }
+  .bar-fill { transition: height 0.5s ease; }
+}
+
+.board-table .num { width: 3.3rem; }
+.board-table { table-layout: auto; }

@@ -60,6 +60,9 @@ def test_wickets_dismissals_fall_of_wickets_and_run_outs():
              ball(3, 0, 3, A[2], B[6], runs_bat=1),
              ball(4, 0, 4, A[1], B[6], wicket=True, kind="run out", dismissed=A[1]))
     assert batter(c, A[0])["out"] == f"b {B[6]}" and batter(c, A[1])["out"] == "run out"
+    from app.scorecard import _how_out
+    assert _how_out("caught", "D. Iyer") == "caught, b D. Iyer" and _how_out("lbw", "D. Iyer") == "lbw b D. Iyer"
+    assert _how_out("stumped", "D. Iyer") == "stumped, b D. Iyer"
     assert bowler(c, B[6])["wickets"] == 1                                # the run out is not the bowler's
     assert c["fallOfWickets"] == [{"score": 2, "wicket": 1, "name": A[0], "over": "0.2"},
                                   {"score": 3, "wicket": 2, "name": A[1], "over": "0.4"}]
