@@ -220,4 +220,35 @@ Checked in a real browser with axe-core (WCAG 2.0/2.1 A and AA plus best practic
 
 ## AI usage log
 
-_To be written by the author before submitting: which AI tools were used for what (design, code, tests, docs), what was accepted, what was changed or rejected, and how the output was checked. The model features inside the product itself (commentary, "Ask the match", chat moderation, innings summary) are described under "Language model features"._
+### AI usage and contribution
+
+AI tools were used throughout the development of KrikBuuzz Live for planning, coding assistance, debugging, problem-solving and improving implementation quality.
+
+#### 1. AI-assisted development
+
+The following AI tools were used during development:
+
+- **Claude:** assistance with code generation, architecture discussions and debugging.
+- **ChatGPT:** assistance with implementation approaches, problem-solving, code explanations and documentation.
+
+AI-generated suggestions were reviewed and adapted to the project's requirements rather than blindly accepted.
+
+#### 2. AI integration in the backend
+
+- **Google Gemini API:** integrated into the backend to power AI-driven application features.
+- The backend handles communication with the AI service and processes its responses for application use.
+- AI responses are supported by application data and validation logic to reduce unsupported or inaccurate information.
+
+#### 3. AI-powered features
+
+- **Ball-by-ball commentary:** generates contextual cricket commentary from delivery data.
+- **Ask the match:** answers match-related questions using stored match statistics and predefined data-retrieval tools.
+- **AI chat moderation:** helps identify abusive and inappropriate messages.
+- **AI innings summary:** generates three key highlights when an innings ends.
+
+#### 4. Reliability and validation
+
+- Data-grounding mechanisms to avoid fabricated match statistics.
+- Timeouts and fallback mechanisms when AI services are unavailable.
+- Concurrency limits and circuit breakers.
+- Testing and validation of AI responses and failure scenarios.
