@@ -90,6 +90,7 @@ Over numbering, in one place: **the API counts overs from 0, text for people cou
 | GET  | `/api/matches` | none | list matches |
 | GET  | `/api/matches/:id/balls?since=<seq>` | none | `{balls: [...]}`, every ball after `seq`, ascending |
 | GET  | `/api/matches/:id/scoreboard` | none | innings totals, overs (legal balls only), run rate, target, required rate, result |
+| GET  | `/api/matches/:id/scorecard` | none | full batting and bowling cards, extras, fall of wickets, who is at the crease, the partnership and every over's balls; computed from the stored balls (cached until the next ball), so it always agrees with the scoreboard |
 | POST | `/api/matches/:id/predictions` | Bearer | `{innings: 1\|2, over, bucket: "0-5"\|"6-10"\|"11+"}`; 409 if you already predicted that over or it has started |
 | GET  | `/api/matches/:id/predictions` | Bearer | your predictions for the current game, and your total points |
 | GET  | `/api/matches/:id/leaderboard?limit=` | none | ranked fans; with a Bearer token it also returns your own line as `me` |

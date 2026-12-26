@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from .auth import require_role
 from .db import fetch_all, fetch_one
+from .scorecard import get_scorecard
 from .scoreboard import get_scoreboard
 from .simulator import BALL_COLUMNS, append_balls, to_ball_json
 
@@ -53,6 +54,15 @@ async def scoreboard(match_id: str):
     if board is None:
         raise HTTPException(404, "Match not found")
     return board
+
+
+@router.get("/{match_id}/scorecard")
+async def scorecard(match_id: str):
+    """Full batting and bowling cards, extras, fall of wickets, partnership and every over's balls."""
+    card = await get_scorecard(match_id)
+    if card is None:
+        raise HTTPException(404, "Match not found")
+    return card
 
 
 @router.get("/{match_id}/balls")
