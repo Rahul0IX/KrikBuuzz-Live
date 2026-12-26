@@ -61,3 +61,16 @@ def test_find_client_dir(tmp_path):
     assert find_client_dir(str(tmp_path)) is None
     (tmp_path / "index.html").write_text("x")
     assert find_client_dir(str(tmp_path)) == tmp_path
+
+
+def test_the_service_worker_is_served_from_the_root_and_never_cached(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.static import mount_client
+    (tmp_path / "index.html").write_text("<html></html>")
+    (tmp_path / "sw.js").write_text("self.addEventListener('push', () => {});")
+    app = FastAPI()
+    mount_client(app, tmp_path)
+    r = TestClient(app).get("/sw.js")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache" and "push" in r.text
+    assert "javascript" in r.headers["content-type"]

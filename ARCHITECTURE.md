@@ -90,4 +90,4 @@ This is reasoning from the code, not a measurement. The only load test run is 50
 
 ## What is not built
 
-Push notifications, an offline-capable PWA and voice questions (the bonus items) were not started. There is no shared rate limiter, no per-match Redis channels, and no dedicated read replica.
+Wicket push notifications and voice questions (bonus items) are built; the offline-capable PWA is not. Push sends from the instance that stored the ball, in-process with a bounded number in flight; at 100,000 subscribers it would move to a queue with workers. There is no shared rate limiter, no per-match Redis channels, and no dedicated read replica.

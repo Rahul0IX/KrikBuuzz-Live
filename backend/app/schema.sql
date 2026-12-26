@@ -106,3 +106,15 @@ CREATE TABLE IF NOT EXISTS innings_summaries (
 
 -- Chat moderation by an admin: a muted fan can read but not post until this time.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_muted_until TIMESTAMPTZ;
+
+-- Browsers that asked for a notification when a wicket falls in a match (Web Push).
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint   TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id   TEXT    NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  p256dh     TEXT    NOT NULL,
+  auth       TEXT    NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_match_idx ON push_subscriptions (match_id);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);

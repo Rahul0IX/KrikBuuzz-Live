@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import commentary, db, simulator, summary
+from . import commentary, db, push, simulator, summary
 from .ask import router as ask_router
 from .auth import router as auth_router
 from .auth import seed_users
@@ -21,6 +21,7 @@ from .llm import llm
 from .relay import Relay
 from .matches import router as matches_router
 from .predictions import router as predictions_router
+from .push import router as push_router
 from .security import SecurityHeaders
 from .static import find_client_dir, mount_client
 from .summary import router as summary_router
@@ -53,6 +54,9 @@ async def lifespan(_app: FastAPI):
     unsubscribe_commentary = simulator.bus.subscribe(commentary.on_ball)
     unsubscribe_lines = simulator.bus.subscribe(hub.on_commentary, topic="commentary", remote=True)
     unsubscribe_summary = simulator.bus.subscribe(summary.on_ball)
+    unsubscribe_push = simulator.bus.subscribe(push.on_ball)
+    if push.enabled:
+        log.info("Wicket notifications on")
     unsubscribe_highlights = simulator.bus.subscribe(hub.on_summary, topic="summary", remote=True)
 
     relay = Relay(settings.redis_url, simulator.bus) if settings.redis_url else None
@@ -71,6 +75,7 @@ async def lifespan(_app: FastAPI):
         unsubscribe_commentary()
         unsubscribe_lines()
         unsubscribe_summary()
+        unsubscribe_push()
         unsubscribe_highlights()
         stop.set()
         if sim_task:
@@ -80,6 +85,7 @@ async def lifespan(_app: FastAPI):
             await relay.stop()
         await commentary.shutdown()
         await summary.shutdown()
+        await push.shutdown()
         await llm.aclose()
         await db.close_pool()
 
@@ -101,6 +107,7 @@ app.include_router(leaderboard_router)
 app.include_router(chat_router)
 app.include_router(ask_router)
 app.include_router(summary_router)
+app.include_router(push_router)
 
 
 @app.websocket("/ws")

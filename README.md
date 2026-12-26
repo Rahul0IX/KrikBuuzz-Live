@@ -186,6 +186,22 @@ Checked with two real server processes: a ball on instance A reaches a fan on in
 
 On browsers that have speech recognition (Chrome, Edge, Safari) the question box gets a microphone button. Press it, say the question, and it is asked as if typed; the heard text appears in the history so a mis-heard word is visible. "Read answers aloud" speaks each answer with the browser's own speech voice. It uses the browser's built-in speech features, so there is no extra key, service or server code, and the answer still comes from the same grounded `/ask` endpoint (or the fixed-pattern fallback). Firefox has no speech recognition, so there the microphone button and the read-aloud box are not shown and typing works as before. In Chrome the browser sends the recorded audio to its own speech service to turn it into text. The button is a keyboard-operable toggle (`aria-pressed`), listening is announced to screen readers, and a blocked microphone or silence gives a plain message.
 
+## Wicket notifications
+
+A logged-in fan can press "Alert me when a wicket falls". When a wicket is bowled, the browser gets a notification such as "WICKET! O. Malik is out, bowled by D. Iyer. Jaipur Jaguars 23/1." even if the tab is closed, and tapping it opens the match. The text is the same fixed, grounded line the commentary falls back to, so it cannot contain an invented figure.
+
+It is standard Web Push (VAPID): the page registers `sw.js`, the browser creates a subscription at its own push service, and `POST /api/push/subscribe` stores it. It is **off until the server has a key pair**: run `python backend/scripts/gen_vapid.py` and put `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in the service environment (the Render dashboard). Do not commit them, and keep the same pair across deploys or every browser has to switch alerts on again. Without keys, `GET /api/push/key` says `enabled: false` and the button is not shown.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/push/key` | none | `{enabled, publicKey}` |
+| POST | `/api/push/subscribe` | Bearer | `{matchId, endpoint, keys:{p256dh,auth}}`; 5 browsers per account at most |
+| POST | `/api/push/unsubscribe` | Bearer | `{endpoint}`; removes your own subscription |
+
+Because the server calls an address the user supplies, only the push services of the major browsers are accepted (Google, Mozilla, Apple, Windows, https only); anything else is a 400. Sending happens in the background with at most 10 in flight, never delays the feed, and a subscription the push service reports as gone (404 or 410) is deleted. With two instances only the one that stored the ball sends, so a wicket produces one notification.
+
+Limits to know: Chrome does not support push in an incognito window, iPhone and iPad need the site added to the Home Screen first (and it has no web app manifest yet), and a free Render service that is asleep cannot send, so alerts only arrive while the service is awake. Verified here with the real library against a local server (encrypted body, signed request) and by delivering a push into the service worker in Chrome; delivery through Google's, Mozilla's or Apple's real push service was not exercised from this sandbox.
+
 ## Browser security headers
 
 Every HTTP response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy` and a content security policy that allows only this site's own scripts, styles and connections (`frame-ancestors 'none'`, so the page cannot be framed). HSTS is added on HTTPS requests. The API docs at `/docs` are left out of the content policy because they load their viewer from a CDN. The headers come from one small middleware (`app/security.py`); the page was checked in a real browser under the policy with no console errors.
@@ -211,6 +227,9 @@ Checked in a real browser with axe-core (WCAG 2.0/2.1 A and AA plus best practic
 | M7 Responsive UI and accessibility | Done (see "Accessibility" below) |
 | G1 Two hubs with Redis pub/sub | Done (set `REDIS_URL`; verified with two instances in tests and a load test) |
 | G2 Innings summary with 3 highlights | Done (model with grounding checks, template fallback) |
+| Bonus: wicket push notifications | Done (needs `VAPID_*` keys; see "Wicket notifications" for limits) |
+| Bonus: voice "Ask the match" | Done (browser speech features; see "Voice") |
+| Bonus: offline PWA scoreboard | Not built |
 
 ## Design notes
 

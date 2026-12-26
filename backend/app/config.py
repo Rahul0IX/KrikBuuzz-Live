@@ -63,6 +63,9 @@ class Settings:
     redis_url: str | None
     catch_up_s: float
     client_dir: str | None
+    vapid_public_key: str | None
+    vapid_private_key: str | None
+    vapid_subject: str
 
 
 def load_settings() -> Settings:
@@ -92,6 +95,9 @@ def load_settings() -> Settings:
         redis_url=os.environ.get("REDIS_URL") or None,
         catch_up_s=float(os.environ.get("CATCH_UP_S") or 2),
         client_dir=os.environ.get("CLIENT_DIR") or None,
+        vapid_public_key=os.environ.get("VAPID_PUBLIC_KEY") or None,
+        vapid_private_key=os.environ.get("VAPID_PRIVATE_KEY") or None,
+        vapid_subject=os.environ.get("VAPID_SUBJECT") or "mailto:admin@krikbuzz.test",
     )
 
 

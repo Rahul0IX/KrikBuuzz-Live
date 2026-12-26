@@ -34,7 +34,8 @@ def mount_client(app: FastAPI, root: Path) -> None:
             raise HTTPException(404, "Not found")
         target = (root / path).resolve()
         if path and target.is_file() and root in target.parents:
-            headers = {"Cache-Control": "public, max-age=31536000, immutable"} if first == "assets" else None
+            # Hashed assets never change; anything else (index.html, the service worker) must be re-checked.
+            headers = {"Cache-Control": "public, max-age=31536000, immutable" if first == "assets" else "no-cache"}
             return FileResponse(target, headers=headers)
         if first == "assets":
             raise HTTPException(404, "Not found")

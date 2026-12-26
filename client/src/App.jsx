@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, loadToken, saveToken } from './api.js';
 import Ask from './components/Ask.jsx';
+import Notify from './components/Notify.jsx';
 import Chat from './components/Chat.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import Predict from './components/Predict.jsx';
@@ -128,6 +129,7 @@ function Match({ session, authPanel }) {
     <div className="layout">
       <div className="col">
         <Scoreboard board={board} status={status} />
+        <Notify matchId={MATCH_ID} session={session} />
         {board && <InningsSummary summaries={summaries} game={board.game} />}
         <Feed balls={balls} status={status} />
       </div>
