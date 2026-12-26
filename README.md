@@ -182,6 +182,10 @@ Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each insta
 
 Checked with two real server processes: a ball on instance A reaches a fan on instance B well within a second, both instances bowling at once give the same ordered sequence on both, and an instance with no Redis catches up through the database. A load test of 25 fans on each instance (5 on each dropped and reconnected) gave 25 of 25 complete on both, with no gaps or duplicates.
 
+## Voice "Ask the match"
+
+On browsers that have speech recognition (Chrome, Edge, Safari) the question box gets a microphone button. Press it, say the question, and it is asked as if typed; the heard text appears in the history so a mis-heard word is visible. "Read answers aloud" speaks each answer with the browser's own speech voice. It uses the browser's built-in speech features, so there is no extra key, service or server code, and the answer still comes from the same grounded `/ask` endpoint (or the fixed-pattern fallback). Firefox has no speech recognition, so there the microphone button and the read-aloud box are not shown and typing works as before. In Chrome the browser sends the recorded audio to its own speech service to turn it into text. The button is a keyboard-operable toggle (`aria-pressed`), listening is announced to screen readers, and a blocked microphone or silence gives a plain message.
+
 ## Browser security headers
 
 Every HTTP response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy` and a content security policy that allows only this site's own scripts, styles and connections (`frame-ancestors 'none'`, so the page cannot be framed). HSTS is added on HTTPS requests. The API docs at `/docs` are left out of the content policy because they load their viewer from a CDN. The headers come from one small middleware (`app/security.py`); the page was checked in a real browser under the policy with no console errors.

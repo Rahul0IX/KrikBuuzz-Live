@@ -128,6 +128,10 @@ button.bucket.chosen { border-color: var(--brand); background: color-mix(in srgb
 .ball .comment { display: block; margin-top: 2px; font-size: 0.9rem; color: var(--muted); font-style: italic; }
 .ask-form { display: flex; gap: 8px; margin-top: 8px; }
 .ask-form input { flex: 1; min-width: 0; }
+.ask-form .mic { min-width: 44px; background: var(--card); color: var(--text); border: 1px solid var(--line); }
+.ask-form .mic.on { background: #a1261c; color: #fff; border-color: #a1261c; }
+.read-aloud { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.9rem; }
+.read-aloud input { width: auto; }
 .qa { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
 .qa .q { font-weight: 600; margin: 0; }
 .qa .a { margin: 2px 0 0; }
