@@ -248,3 +248,16 @@ def test_a_slow_model_cannot_keep_a_fan_waiting_forever(client, make_fan, known_
     fake_llm.responder = script(tool_call("get_scoreboard", {}), say(REFUSAL))
     r = ask(client, make_fan(), known_match, "score?")
     assert r.status_code == 200 and r.json()["mode"] == "rules"     # the patterns still answer
+
+
+def test_a_false_yes_cannot_borrow_its_number_from_the_question(client, make_fan, known_match, fake_llm):
+    """"Did Verma score 100?" must not be answered "Yes, Verma scored 100." when the data says 7."""
+    fake_llm.responder = script(tool_call("get_top_scorers", {"limit": 2}), say("Yes, R. Verma scored 100."))
+    r = ask(client, make_fan(), known_match, "Did R. Verma score 100?")
+    assert r.status_code == 200 and r.json()["answer"] == REFUSAL
+
+
+def test_a_made_up_name_at_the_start_of_an_answer_is_refused(client, make_fan, known_match, fake_llm):
+    fake_llm.responder = script(tool_call("get_top_scorers", {"limit": 2}), say("Kohli is on 7."))
+    r = ask(client, make_fan(), known_match, "How many has Kohli got?")
+    assert r.status_code == 200 and r.json()["answer"] == REFUSAL

@@ -147,7 +147,7 @@ async def answer(match_id: str, question: str) -> dict:
         return {"answer": HELP, "sources": [], "mode": "rules"}
     text = _render(tool, result)
     # The sentences are fixed templates, so this should never fail; it is the same guard model text gets.
-    if grounding.check(text, json.dumps(result, ensure_ascii=False) + " " + question) is not None \
+    if grounding.check(text, json.dumps(result, ensure_ascii=False)) is not None \
             and "note" not in result:
         return {"answer": HELP, "sources": [], "mode": "rules"}
     return {"answer": text, "sources": [{"tool": tool, "args": args}], "mode": "rules"}

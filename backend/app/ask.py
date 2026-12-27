@@ -81,7 +81,7 @@ async def _answer(match_id: str, question: str) -> dict:
             return {"answer": REFUSAL, "sources": used}
         if not results:
             return {"answer": REFUSAL, "sources": used}   # an answer with no data behind it
-        reason = grounding.check(text, " ".join(results) + " " + question)
+        reason = grounding.check(text, " ".join(results), strict=True)  # the question is not evidence
         if reason is None:
             return {"answer": text, "sources": used}
         log.info("answer rejected (%s): %r", reason, text)
