@@ -48,6 +48,9 @@ os.environ.update({
     "LLM_TIMEOUT_S": "1",
     "LLM_ONLY_WHEN_WATCHED": "false",   # most tests bowl over REST with no fan connected
     "CATCH_UP_S": "1",
+    # The suite signs up well over a hundred throwaway fans from one address; the limit itself is
+    # tested separately (test_security.py), on its own server process with a tiny limit.
+    "SIGNUP_PER_10MIN": "100000",
 })
 if REDIS_BIN:   # the relay tests need a real Redis; without one they are skipped and the app runs without it
     os.environ["REDIS_URL"] = f"redis://127.0.0.1:{REDIS_PORT}/0"
