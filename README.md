@@ -172,6 +172,8 @@ It opens the clients, drops some of them part-way through, reconnects them with 
 
 Measured on one machine (server and 50 clients together, so treat it as a correctness check rather than a capacity figure): 50 of 50 clients complete with no gaps or duplicates, latency p50 4 ms, p95 7 ms, max 7 ms, with 10 clients dropped and reconnected.
 
+Measured on the live deployment (Render free tier, a small share of one CPU), with 50 clients run from a cloud machine, repeated several times: every run delivered every ball to all 50 clients exactly once and in order, including the 10 clients that dropped and reconnected. The typical delivery took about 75 ms and the gap between the first and last client receiving a ball had a median of 5 to 7 ms. The tail is not steady: some runs stayed under the 1 s limit (worst delivery 861 ms and 970 ms) and others had stalls of 1 to 3.6 s for a few balls. The server's own log shows why: its stall watchdog reports `event loop was blocked for 337 ms (host held the CPU back for 290 ms)`, so the delay comes from the host throttling a free instance, not from the fan-out code. A larger instance is the expected fix; it was not measured.
+
 ## Running two instances
 
 Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each instance and start them on different ports. Fans can connect to either one.
