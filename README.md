@@ -238,7 +238,7 @@ Checked in a real browser with axe-core (WCAG 2.0/2.1 A and AA plus best practic
 | M4 Predictions and leaderboard | Done |
 | M5 Fan chat, rate limit, moderation | Done |
 | M6 Per-ball commentary and Ask the match | Done (needs `LLM_API_KEY`; template fallback without it) |
-| M7 Responsive UI and accessibility | Done (see "Accessibility" below) |
+| M7 Responsive UI and accessibility | Done (see "Accessibility" above) |
 | G1 Two hubs with Redis pub/sub | Done (set `REDIS_URL`; verified with two instances in tests and a load test) |
 | G2 Innings summary with 3 highlights | Done (model with grounding checks, template fallback) |
 | Bonus: wicket push notifications | Done (needs `VAPID_*` keys; see "Wicket notifications" for limits) |
