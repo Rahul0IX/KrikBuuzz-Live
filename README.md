@@ -174,6 +174,158 @@ Measured on one machine (server and 50 clients together, so treat it as a correc
 
 Measured on the live deployment (Render free tier, a small share of one CPU), with 50 clients run from a cloud machine, repeated several times: every run delivered every ball to all 50 clients exactly once and in order, including the 10 clients that dropped and reconnected. The typical delivery took about 75 ms and the gap between the first and last client receiving a ball had a median of 5 to 7 ms. The tail is not steady: some runs stayed under the 1 s limit (worst delivery 861 ms and 970 ms) and others had stalls of 1 to 3.6 s for a few balls. The server's own log shows why: its stall watchdog reports `event loop was blocked for 337 ms (host held the CPU back for 290 ms)`, so the delay comes from the host throttling a free instance, not from the fan-out code. A larger instance is the expected fix; it was not measured.
 
+<details>
+<summary>Raw load-test output from the live deployment (10 runs) and the server's stall log</summary>
+
+Command, run from the machine named in each heading: `python scripts/load_test.py --url https://krikbuuzz-live.onrender.com --match demo --clients 50 --balls 20 --drop N --offline 6`. Runs 1 to 3 added `--skip-latency` (a laptop's clock differs from the server's, so only the spread between clients was judged); runs 4 to 10 ran from a cloud machine without it, so the latency limit was judged too. Every run completed 50 of 50 clients with no gaps or duplicates.
+
+**1. Home laptop over home internet, 10 clients dropping**
+
+```text
+match=demo start_seq=4832 clients=50 balls=20 dropping=10 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 10
+latency from server timestamp (ms): p50=105 p95=3163 max=5108
+spread between first and last client per ball (ms): median=17 max=1945
+FAIL: spread 1945 ms exceeds 1000.0 ms
+
+RESULT: FAIL (1 problems)
+```
+
+**2. Home laptop, same test again**
+
+```text
+match=demo start_seq=4858 clients=50 balls=20 dropping=10 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 10
+latency from server timestamp (ms): p50=65 p95=852 max=2380
+spread between first and last client per ball (ms): median=17 max=1527
+FAIL: spread 1527 ms exceeds 1000.0 ms
+
+RESULT: FAIL (1 problems)
+```
+
+**3. Home laptop, nobody dropping**
+
+```text
+match=demo start_seq=4939 clients=50 balls=20 dropping=0 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 0
+latency from server timestamp (ms): p50=44 p95=1374 max=3581
+spread between first and last client per ball (ms): median=15 max=3547
+FAIL: spread 3547 ms exceeds 1000.0 ms
+
+RESULT: FAIL (1 problems)
+```
+
+**4. GitHub Codespaces (a cloud machine), 10 clients dropping**
+
+```text
+match=demo start_seq=6457 clients=50 balls=20 dropping=10 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 10
+latency from server timestamp (ms): p50=96 p95=158 max=1104
+spread between first and last client per ball (ms): median=6 max=946
+FAIL: slowest delivery 1104 ms exceeds 1000.0 ms
+
+RESULT: FAIL (1 problems)
+```
+
+**5. Codespaces, nobody dropping**
+
+```text
+match=demo start_seq=6511 clients=50 balls=20 dropping=0 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 0
+latency from server timestamp (ms): p50=98 p95=396 max=1700
+spread between first and last client per ball (ms): median=7 max=1304
+FAIL: slowest delivery 1700 ms exceeds 1000.0 ms
+FAIL: spread 1304 ms exceeds 1000.0 ms
+
+RESULT: FAIL (2 problems)
+```
+
+**6. Codespaces, a later run after the ball-before-scoreboard change was pushed, 10 clients dropping**
+
+```text
+match=demo start_seq=10581 clients=50 balls=20 dropping=10 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 10
+latency from server timestamp (ms): p50=75 p95=1552 max=2342
+spread between first and last client per ball (ms): median=6 max=789
+FAIL: slowest delivery 2342 ms exceeds 1000.0 ms
+
+RESULT: FAIL (1 problems)
+```
+
+**7. Codespaces, nobody dropping**
+
+```text
+match=demo start_seq=10604 clients=50 balls=20 dropping=0 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 0
+latency from server timestamp (ms): p50=75 p95=1443 max=3650
+spread between first and last client per ball (ms): median=6 max=2207
+FAIL: slowest delivery 3650 ms exceeds 1000.0 ms
+FAIL: spread 2207 ms exceeds 1000.0 ms
+
+RESULT: FAIL (2 problems)
+```
+
+**8. Codespaces, 10 clients dropping (a pass)**
+
+```text
+match=demo start_seq=10624 clients=50 balls=20 dropping=10 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 10
+latency from server timestamp (ms): p50=76 p95=276 max=970
+spread between first and last client per ball (ms): median=5 max=695
+RESULT: PASS
+```
+
+**9. Codespaces, nobody dropping, once the stall watchdog was in place**
+
+```text
+match=demo start_seq=10776 clients=50 balls=20 dropping=0 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 0
+latency from server timestamp (ms): p50=75 p95=1096 max=2844
+spread between first and last client per ball (ms): median=6 max=1748
+FAIL: slowest delivery 2844 ms exceeds 1000.0 ms
+FAIL: spread 1748 ms exceeds 1000.0 ms
+
+RESULT: FAIL (2 problems)
+```
+
+**10. Codespaces, 10 clients dropping (a pass)**
+
+```text
+match=demo start_seq=10796 clients=50 balls=20 dropping=10 offline=6.0s
+
+clients complete in order, no gaps or duplicates: 50/50
+clients that dropped and reconnected: 10
+latency from server timestamp (ms): p50=74 p95=458 max=861
+spread between first and last client per ball (ms): median=5 max=403
+RESULT: PASS
+```
+
+**Server log line from the Render service during these runs**
+
+```text
+krikbuzz.lag: event loop was blocked for 337 ms (host held the CPU back for 290 ms)
+```
+
+</details>
+
 ## Running two instances
 
 Set the same `DATABASE_URL`, `JWT_SECRET` and a shared `REDIS_URL` on each instance and start them on different ports. Fans can connect to either one.
@@ -245,7 +397,6 @@ Checked in a real browser with axe-core (WCAG 2.0/2.1 A and AA plus best practic
 | G2 Innings summary with 3 highlights | Done (model with grounding checks, template fallback) |
 | Bonus: wicket push notifications | Done (needs `VAPID_*` keys; see "Wicket notifications" for limits) |
 | Bonus: voice "Ask the match" | Done (browser speech features; see "Voice") |
-| Bonus: offline PWA scoreboard | Not built |
 
 ## Design notes
 
