@@ -51,6 +51,7 @@ class Settings:
     auto_sim: bool
     tick_ms: int
     signup_per_10min: int
+    trusted_proxy_hops: int
     demo_overs: int
     keep_games: int
     llm_base_url: str
@@ -95,6 +96,7 @@ def load_settings() -> Settings:
         auto_sim=os.environ.get("AUTO_SIM", "true").lower() != "false",
         tick_ms=_tick_ms(),
         signup_per_10min=_int("SIGNUP_PER_10MIN", 100),
+        trusted_proxy_hops=max(0, _int("TRUSTED_PROXY_HOPS", 1)),
         demo_overs=_int("DEMO_OVERS", 20),
         keep_games=_int("KEEP_GAMES", 5),
         llm_base_url=(os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),

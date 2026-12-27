@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from .config import settings
 from .db import fetch_one
+from .clientip import client_ip
 from .ratelimit import SlidingWindowLimiter
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
@@ -99,30 +100,37 @@ def require_role(role: str):
     return dependency
 
 
-# Failed-login throttle: 8 failures per email per 5 minutes.
+# Failed-login throttle, kept per client address so that nobody can lock a real owner out of their own
+# account by guessing wrong passwords from somewhere else: 8 failures per (address, email) and 40 per
+# address, each per 5 minutes.
 _MAX_FAILS = 8
+_MAX_FAILS_PER_ADDRESS = 40
 _FAIL_WINDOW_S = 300.0
-_failures: dict[str, tuple[int, float]] = {}
+_failures: dict[tuple, tuple[int, float]] = {}
 
 
-def _throttled(email: str) -> bool:
-    rec = _failures.get(email)
+def _count(key: tuple) -> int:
+    rec = _failures.get(key)
     if rec is None:
-        return False
-    count, reset = rec
-    if reset < time.monotonic():
-        _failures.pop(email, None)
-        return False
-    return count >= _MAX_FAILS
+        return 0
+    if rec[1] < time.monotonic():
+        _failures.pop(key, None)
+        return 0
+    return rec[0]
 
 
-def _record_failure(email: str) -> None:
+def _throttled(ip: str, email: str) -> bool:
+    return _count((ip, email)) >= _MAX_FAILS or _count((ip,)) >= _MAX_FAILS_PER_ADDRESS
+
+
+def _record_failure(ip: str, email: str) -> None:
     now = time.monotonic()
-    rec = _failures.get(email)
-    if rec is None or rec[1] < now:
-        _failures[email] = (1, now + _FAIL_WINDOW_S)
-    else:
-        _failures[email] = (rec[0] + 1, rec[1])
+    for key in ((ip, email), (ip,)):
+        rec = _failures.get(key)
+        if rec is None or rec[1] < now:
+            _failures[key] = (1, now + _FAIL_WINDOW_S)
+        else:
+            _failures[key] = (rec[0] + 1, rec[1])
     if len(_failures) > 10_000:
         _failures.clear()
 
@@ -171,7 +179,7 @@ signup_limiter = SlidingWindowLimiter(settings.signup_per_10min, 600.0)
 
 @router.post("/signup", status_code=201)
 async def signup(body: SignupIn, request: Request):
-    wait = signup_limiter.hit(request.client.host if request.client else "unknown")
+    wait = signup_limiter.hit(client_ip(request))
     if wait:
         raise HTTPException(429, "Too many sign-ups from this address. Try again later.",
                             headers={"Retry-After": str(int(wait) + 1)})
@@ -193,19 +201,20 @@ async def signup(body: SignupIn, request: Request):
 
 
 @router.post("/login")
-async def login(body: LoginIn):
+async def login(body: LoginIn, request: Request):
     email = body.email.strip().lower()
     if not email or not body.password:
         raise HTTPException(400, "Email and password are required")
-    if _throttled(email):
+    ip = client_ip(request)
+    if _throttled(ip, email):
         raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
 
     row = await fetch_one("SELECT * FROM users WHERE email = %s", (email,))
     ok = await _verify(body.password, row["password_hash"] if row else _DUMMY_HASH)
     if row is None or not ok:
-        _record_failure(email)
+        _record_failure(ip, email)
         raise HTTPException(401, "Invalid email or password")
-    _failures.pop(email, None)
+    _failures.pop((ip, email), None)
     return {"token": sign_token(row), "user": public_user(row)}
 
 

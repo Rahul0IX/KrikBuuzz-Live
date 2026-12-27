@@ -111,3 +111,15 @@ def test_unknown_api_route_returns_json_404(client):
     r = client.get("/api/nothing-here")
     assert r.status_code == 404
     assert r.json()["error"]
+
+
+def test_wrong_passwords_from_one_address_do_not_lock_the_owner_out(client):
+    """Guessing at someone's email from one address must not stop them logging in from theirs."""
+    attacker = {"X-Forwarded-For": "203.0.113.50"}
+    owner = {"X-Forwarded-For": "198.51.100.77"}
+    for _ in range(10):
+        client.post("/api/auth/login", headers=attacker, json={"email": "fan@krikbuzz.test", "password": "wrong-pass1"})
+    blocked = client.post("/api/auth/login", headers=attacker, json={"email": "fan@krikbuzz.test", "password": "Fan#12345"})
+    assert blocked.status_code == 429                                        # the guesser is slowed down
+    ok = client.post("/api/auth/login", headers=owner, json={"email": "fan@krikbuzz.test", "password": "Fan#12345"})
+    assert ok.status_code == 200 and ok.json()["user"]["email"] == "fan@krikbuzz.test"

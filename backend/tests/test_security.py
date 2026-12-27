@@ -59,3 +59,35 @@ def test_signups_are_limited_per_address(second_instance):
         assert int(r.headers["retry-after"]) >= 1
         # Logging in is not affected by the sign-up limit.
         assert c.post("/api/auth/login", json={"email": "nobody@example.com", "password": "x"}).status_code in (400, 401)
+
+
+def test_a_forged_forwarded_for_does_not_dodge_the_signup_limit(second_instance):
+    """Each request claims a new left-most address; the proxy's own entry (the last) is what counts."""
+    url = second_instance(redis=False, extra_env={"SIGNUP_PER_10MIN": "3"})
+    with httpx.Client(base_url=url, timeout=10) as c:
+        codes = []
+        for i in range(5):
+            r = c.post("/api/auth/signup", headers={"X-Forwarded-For": f"6.6.6.{i}, 203.0.113.7"}, json={
+                "email": f"forged-{uuid.uuid4().hex[:10]}@example.com", "password": "password123", "name": "Forger"})
+            codes.append(r.status_code)
+        assert codes == [201, 201, 201, 429, 429]
+        # A different real address (what a proxy would append) has its own allowance.
+        other = c.post("/api/auth/signup", headers={"X-Forwarded-For": "6.6.6.1, 198.51.100.9"}, json={
+            "email": f"other-{uuid.uuid4().hex[:10]}@example.com", "password": "password123", "name": "Other"})
+        assert other.status_code == 201
+
+
+def test_client_ip_trusts_only_the_proxies_own_entries():
+    from types import SimpleNamespace
+    from app.clientip import client_ip
+
+    def req(xff, peer="10.0.0.5"):
+        headers = {"x-forwarded-for": xff} if xff is not None else {}
+        return SimpleNamespace(client=SimpleNamespace(host=peer), headers=SimpleNamespace(
+            get=lambda k, d="": headers.get(k, d)))
+
+    assert client_ip(req("6.6.6.6, 203.0.113.7"), hops=1) == "203.0.113.7"
+    assert client_ip(req("6.6.6.6, 203.0.113.7, 10.1.1.1"), hops=2) == "203.0.113.7"
+    assert client_ip(req("6.6.6.6"), hops=0) == "10.0.0.5"                 # nothing in front: header ignored
+    assert client_ip(req(None), hops=1) == "10.0.0.5"                       # no header: the peer
+    assert client_ip(req("203.0.113.7"), hops=2) == "10.0.0.5"              # shorter than the proxies: no guess
