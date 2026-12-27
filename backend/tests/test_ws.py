@@ -201,6 +201,33 @@ def test_sequencer_publishes_in_order_drops_duplicates_and_fills_gaps(monkeypatc
         await hub.on_ball(ball(4))
         seqs = []
         while not client.queue.empty():
-            seqs.append(client.queue.get_nowait()[0])
+            seq, text, _score = client.queue.get_nowait()
+            if text is not None:      # balls only; each is followed by its scoreboard item
+                seqs.append(seq)
         assert seqs == [1, 2, 3, 4]
+    asyncio.run(run())
+
+
+def test_a_ball_is_queued_before_its_scoreboard_is_computed(monkeypatch):
+    """A slow scoreboard query must not hold the ball back from fans."""
+    import app.hub as hub_module
+
+    async def slow_score(match_id, upto_seq=None):
+        await asyncio.sleep(0.4)
+        return {"type": "scoreboard", "seq": upto_seq}
+
+    monkeypatch.setattr(hub_module, "get_scoreboard", slow_score)
+
+    async def run():
+        hub = Hub()
+        client = Client(None)
+        hub.join("m", client, 0)
+        task = asyncio.create_task(hub.on_ball({"type": "ball", "matchId": "m", "seq": 1}))
+        await asyncio.sleep(0.05)
+        assert client.queue.qsize() == 1                 # the ball is already queued...
+        assert client.queue.get_nowait()[1] is not None
+        assert not task.done()                           # ...while the scoreboard is still being built
+        await task
+        seq, text, score = client.queue.get_nowait()
+        assert (seq, text) == (1, None) and '"scoreboard"' in score
     asyncio.run(run())

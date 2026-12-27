@@ -197,9 +197,15 @@ class Hub:
 
     async def _publish(self, room: Room, ball: dict) -> None:
         """Serialise once, then offer to every client in the room."""
-        score = await get_scoreboard(ball["matchId"], upto_seq=ball["seq"])
-        item = (ball["seq"], dumps(ball), dumps(score))
-        room.upto = ball["seq"]
+        # The ball goes out first. The scoreboard (three database queries) follows straight after, so a
+        # slow query can delay the scoreboard a little but never the ball that fans are waiting for.
+        seq = ball["seq"]
+        room.upto = seq
+        item = (seq, dumps(ball), None)
+        for client in list(room.clients):
+            client.offer(item)
+        score = await get_scoreboard(ball["matchId"], upto_seq=seq)
+        item = (seq, None, dumps(score))
         for client in list(room.clients):
             client.offer(item)
 
@@ -261,6 +267,7 @@ class Hub:
 
     async def _writer(self, client: Client, last_sent: int) -> None:
         ws = client.ws
+        last_score = last_sent           # the join snapshot already carried the scoreboard up to here
         while True:
             seq, text, score_text = await client.queue.get()
             if client.overflowed:
@@ -269,11 +276,18 @@ class Hub:
             if seq is None:              # control message (pong, leaderboard)
                 await ws.send_text(text)
                 continue
+            if text is None:             # the scoreboard that follows a ball
+                if seq > last_score:
+                    await ws.send_text(score_text)
+                    last_score = seq
+                continue
             if seq <= last_sent:         # already delivered by the replay
                 continue
             await ws.send_text(text)
-            await ws.send_text(score_text)
             last_sent = seq
+            if score_text is not None:   # ball and scoreboard queued together
+                await ws.send_text(score_text)
+                last_score = seq
 
     async def _reader(self, client: Client) -> None:
         while True:
