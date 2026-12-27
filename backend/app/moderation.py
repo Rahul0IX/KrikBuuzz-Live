@@ -26,7 +26,8 @@ BLOCKED_WORDS = {
     "spic", "kike", "rape", "raped", "rapist",
     # Hindi, in Latin script
     "madarchod", "behenchod", "bhenchod", "chutiya", "chutiye", "gandu", "bhosdike", "harami",
-    "randi", "lauda", "kutta", "kamina",
+    "randi", "lauda", "kutta", "kamina", "bsdk", "bkl", "mkc", "maderchod", "bhosdika", "bhosdiwala",
+    "gaandu", "chutiyapa",
     # abbreviations
     "kys", "stfu", "wtf",
 }
@@ -48,7 +49,13 @@ _INVISIBLE = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
 _ACCENT = re.compile(r"(?<=[a-z])[\u0300-\u036f]+")
 _TOKEN = re.compile(r"[a-z0-9@$]+")
 _BANG_AS_I = re.compile(r"(?<=[a-z0-9])!(?=[a-z0-9])")  # sh!t, but not the "!" ending "shit!"
-_LINK = re.compile(r"(https?://|www\.|\b[a-z0-9-]+\.(com|in|net|org|io|co|me|ly|xyz|tk|gg|link)\b)", re.I)
+# A bare address such as "scam.xyz". Endings that are also ordinary two-letter words ("shot.in the gap",
+# "loss.me") only count with a path or a port after them.
+_LINK = re.compile(r"(https?://|www\.|\b[a-z0-9-]+\.(com|net|org|ly|xyz|tk|gg|link)\b"
+                   r"|\b[a-z0-9-]+\.(in|io|co|me)(?=[/:]))", re.I)
+# Words on the list that are also a famous surname or a common phrase when next to these words.
+_FINE_AFTER = {"lauda": "niki"}      # Niki Lauda
+_FINE_BEFORE = {"chink": "in"}       # "a chink in their armour"
 _RUN3 = re.compile(r"(.)\1{2,}")
 
 
@@ -56,6 +63,17 @@ def _tokens(text: str) -> list[str]:
     text = _INVISIBLE.sub("", unicodedata.normalize("NFKD", text).casefold())
     text = _BANG_AS_I.sub("i", _ACCENT.sub("", text))
     return _TOKEN.findall(text)
+
+
+def _innocent(tokens: list[str]) -> list[str]:
+    """Blank out the listed words when they are plainly the name or phrase they also appear in."""
+    out = list(tokens)
+    for i, token in enumerate(tokens):
+        if i > 0 and _FINE_AFTER.get(token) == tokens[i - 1]:
+            out[i] = "ok"
+        if i + 1 < len(tokens) and _FINE_BEFORE.get(token) == tokens[i + 1]:
+            out[i] = "ok"
+    return out
 
 
 def _join_spelled_out(tokens: list[str]) -> list[str]:
@@ -82,7 +100,7 @@ def check(text: str) -> str | None:
     if _LINK.search(text):
         return "link"
     tokens = _tokens(text)
-    for token in tokens + _join_spelled_out(tokens):
+    for token in _innocent(tokens) + _join_spelled_out(tokens):
         variants = _variants(token)
         if variants & BLOCKED_WORDS or any(v.startswith(("fuck", "motherfuck")) for v in variants):
             return "profanity"

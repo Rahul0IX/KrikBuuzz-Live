@@ -8,6 +8,7 @@ ABUSIVE = [
     "a$$hole", "shitty umpire", "madarchod", "you idiot", "what a moron", "stupid idiot umpire",
     "n1gger", "retard", "rape", "go back to your country",
     "I will find you and kill you", "I'll kill him", "kill yourself", "you will die", "hope he dies",
+    "bsdk bowler", "BSDK umpire", "lauda", "gaandu", "you chink", "scam.xyz win money", "pay at win.in/now",
     "you are pathetic", "u r such a loser", "you're a clown", "you are useless", "u fool",
 ]
 INNOCENT = [
@@ -16,6 +17,7 @@ INNOCENT = [
     "pathetic batting today", "stupid rain again", "this is a joke of a pitch", "the umpire is blind", "dumb luck",
     "kill the over rate", "he hurt his hand", "what a stupid shot by Kohli", "ugly shot but four runs",
     "I hate this rain", "beat up the opposition!", "you are a legend", "you are brilliant",
+    "Niki Lauda was a legend", "a chink in their armour", "lovely shot.in the gap", "nice one.me too",
     "trash talk is part of the game", "worst umpiring ever", "he killed that over", "get out!",
 ]
 
