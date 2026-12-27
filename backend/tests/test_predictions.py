@@ -157,3 +157,58 @@ def test_no_prediction_is_accepted_after_the_first_ball_of_the_over(
     assert stored, "expected some predictions to land before the ball"
     assert all(p["created_at"] < first_ball for p in stored)
     assert 409 in statuses, "expected some requests to arrive after the ball and be refused"
+
+
+def _play_until(client, admin_token, match, done, limit=200):
+    """Bowl one ball at a time until done(ball) is true for a ball; returns every ball bowled."""
+    bowled = []
+    for _ in range(limit):
+        bowled += bowl(client, admin_token, match, 1)
+        if done(bowled[-1]):
+            return bowled
+    pytest.fail("the condition was never reached")
+
+
+def test_points_survive_a_game_ending_and_the_next_game_starting(client, admin_token, make_fan, new_match, sql):
+    """A fan's points are for the match, not the game: they carry across the rollover, the next game
+    takes fresh predictions for the same over, and nothing is settled twice."""
+    m = new_match(overs=1)
+    fans = {b: make_fan() for b in BUCKETS}          # one fan per bucket, so exactly one is exact
+    for bucket, token in fans.items():
+        assert predict(client, token, m, innings=1, over=0, bucket=bucket).status_code == 200
+
+    # Game 1 is played to its last ball; the match moves on to game 2.
+    game_one = _play_until(client, admin_token, m, lambda b: b["gameEnd"])
+    assert {b["game"] for b in game_one} == {1}
+    assert sql("SELECT current_game FROM matches WHERE id = %s", (m,))[0]["current_game"] == 2
+
+    first_over = [b for b in game_one if b["innings"] == 1 and b["over"] == 0]
+    actual_one = sum(b["runs"] for b in first_over)
+    after_one = {}
+    for bucket, token in fans.items():
+        mine = client.get(f"/api/matches/{m}/predictions", headers=bearer(token)).json()
+        assert mine["totalPoints"] == points_for(bucket, actual_one), (bucket, actual_one)
+        assert mine["predictions"] == []             # game 2 has no predictions yet; game 1's are kept
+        after_one[bucket] = mine["totalPoints"]
+    assert max(after_one.values()) == 10
+
+    # The same over of the new game takes a fresh prediction, and the points add to the old ones.
+    for bucket, token in fans.items():
+        assert predict(client, token, m, innings=1, over=0, bucket=bucket).status_code == 200
+    game_two = _play_until(client, admin_token, m,
+                           lambda b: b["game"] == 2 and b["innings"] == 1 and b["over"] == 0 and b["legal"] and b["ball"] == 6)
+    actual_two = sum(b["runs"] for b in game_two if b["game"] == 2 and b["innings"] == 1 and b["over"] == 0)
+    totals = {}
+    for bucket, token in fans.items():
+        mine = client.get(f"/api/matches/{m}/predictions", headers=bearer(token)).json()
+        assert mine["totalPoints"] == after_one[bucket] + points_for(bucket, actual_two), bucket
+        totals[bucket] = mine["totalPoints"]
+
+    # Both games' predictions are stored, every scored one once, and the leaderboard agrees.
+    rows = sql("SELECT game, count(*)::int AS n, count(points)::int AS scored FROM predictions "
+               "WHERE match_id = %s GROUP BY game ORDER BY game", (m,))
+    assert [(r["game"], r["n"], r["scored"]) for r in rows] == [(1, 3, 3), (2, 3, 3)]
+    board = client.get(f"/api/matches/{m}/leaderboard").json()["leaderboard"]
+    assert sorted(r["points"] for r in board) == sorted(totals.values())
+    assert sql("SELECT sum(points)::int AS p FROM scores WHERE match_id = %s", (m,))[0]["p"] == sum(totals.values())
+    assert all(r["scored"] == 2 for r in sql("SELECT scored FROM scores WHERE match_id = %s", (m,)))
