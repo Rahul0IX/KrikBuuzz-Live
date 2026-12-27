@@ -282,6 +282,9 @@ AI-generated suggestions were reviewed and adapted to the project's requirements
 - **Ask the match:** answers match-related questions using stored match statistics and predefined data-retrieval tools.
 - **AI chat moderation:** helps identify abusive and inappropriate messages.
 - **AI innings summary:** generates three key highlights when an innings ends.
+- **Ask the match without a model:** when no model is configured, or it errors, is over quota or is too slow, a fixed-pattern fallback answers the common questions (score, run rate, top scorers, wickets, bowling figures, an over, the latest balls) with a fixed sentence built from the same data tools. Nothing is generated, so it cannot invent a figure.
+- **Voice "Ask the match":** the browser's own speech recognition turns a spoken question into text and its speech voice reads answers aloud. The answer still comes from the same grounded endpoint; no extra AI service is involved.
+- **Wicket notifications:** the notification text is the fixed, data-built commentary line, not model output.
 
 #### 4. Reliability and validation
 
@@ -289,3 +292,4 @@ AI-generated suggestions were reviewed and adapted to the project's requirements
 - Timeouts and fallback mechanisms when AI services are unavailable.
 - Concurrency limits and circuit breakers.
 - Testing and validation of AI responses and failure scenarios.
+- Every model answer is checked in code before it is shown: each number and name must come from the match data, otherwise the fan gets a refusal or the template line.
