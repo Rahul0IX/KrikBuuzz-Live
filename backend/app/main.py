@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import commentary, db, push, simulator, summary
+from . import commentary, db, lagwatch, push, simulator, summary
 from .ask import router as ask_router
 from .auth import router as auth_router
 from .auth import seed_users
@@ -66,6 +66,7 @@ async def lifespan(_app: FastAPI):
     stop = asyncio.Event()
     catch_up_task = asyncio.create_task(hub.run_catch_up(stop, settings.catch_up_s))
     sim_task = asyncio.create_task(simulator.run_auto_sim(stop)) if settings.auto_sim else None
+    lag_task = asyncio.create_task(lagwatch.watch(stop))
     try:
         yield
     finally:
@@ -81,6 +82,7 @@ async def lifespan(_app: FastAPI):
         if sim_task:
             await sim_task
         await catch_up_task
+        await lag_task
         if relay:
             await relay.stop()
         await commentary.shutdown()
