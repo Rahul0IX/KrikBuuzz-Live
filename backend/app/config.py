@@ -1,4 +1,5 @@
 """Settings, read once from the environment (and a repo-root .env file if present)."""
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,6 +69,19 @@ class Settings:
     vapid_subject: str
 
 
+MAX_TICK_MS = 3000   # the demo match must show at least one ball every 3 seconds
+
+
+def _tick_ms() -> int:
+    """Time between simulated balls. Never slower than MAX_TICK_MS, whatever the environment says."""
+    value = max(50, _int("SIM_TICK_MS", 2500))
+    if value > MAX_TICK_MS:
+        logging.getLogger("krikbuzz").warning(
+            "SIM_TICK_MS=%s is slower than the 3 s the demo match must keep; using %s", value, MAX_TICK_MS)
+        return MAX_TICK_MS
+    return value
+
+
 def load_settings() -> Settings:
     secret = _required("JWT_SECRET")
     if len(secret) < 32:
@@ -79,7 +93,7 @@ def load_settings() -> Settings:
         admin=_account("ADMIN", "Match Admin"),
         fan=_account("FAN", "Demo Fan"),
         auto_sim=os.environ.get("AUTO_SIM", "true").lower() != "false",
-        tick_ms=_int("SIM_TICK_MS", 2500),
+        tick_ms=_tick_ms(),
         signup_per_10min=_int("SIGNUP_PER_10MIN", 100),
         demo_overs=_int("DEMO_OVERS", 20),
         keep_games=_int("KEEP_GAMES", 5),

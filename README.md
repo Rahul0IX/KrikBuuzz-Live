@@ -74,7 +74,7 @@ Everyone who signs up is a `fan`: they can predict, chat and ask questions. The 
 
 | id         | What it is                                                           |
 |------------|----------------------------------------------------------------------|
-| `demo`     | Always live. One ball every `SIM_TICK_MS` (2.5 s), loops forever.     |
+| `demo`     | Always live. One ball every `SIM_TICK_MS` (2.5 s; capped at 3 s), loops forever. |
 | `practice` | Silent until an admin calls `POST /api/matches/practice/simulate`.    |
 
 Over numbering, in one place: **the API counts overs from 0, text for people counts from 1.** Ball `3.2` is the second legal ball of over index 3, which fans see as "over 4". So the `over` field in balls, the `over` in a prediction body and in `settled` messages are 0-based (a T20 innings has `over` 0 to 19), while the page ("Predict the over", the innings summary's "over 8") and the answers from "Ask the match" (`get_over_summary`) say 1 to 20. Wides and no-balls are stored and score runs, but they are not legal balls and do not advance the over.
